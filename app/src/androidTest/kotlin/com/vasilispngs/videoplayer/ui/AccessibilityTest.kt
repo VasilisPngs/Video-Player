@@ -23,7 +23,6 @@ import com.vasilispngs.videoplayer.data.Entry
 import com.vasilispngs.videoplayer.data.ErrorCode
 import com.vasilispngs.videoplayer.data.Kind
 import com.vasilispngs.videoplayer.data.Playback
-import com.vasilispngs.videoplayer.data.PlaybackSettings
 import com.vasilispngs.videoplayer.data.SelfUpdate
 import com.vasilispngs.videoplayer.data.ThemeMode
 import com.vasilispngs.videoplayer.data.Thumbnails
@@ -66,21 +65,18 @@ class AccessibilityTest {
     fun settings() {
         show {
             SettingsContent(
-                settings = PlaybackSettings(),
                 themeMode = ThemeMode.System,
                 selfUpdate = SelfUpdate.Downloading(DOWNLOADED),
                 listState = rememberLazyListState(),
                 barState = rememberTopAppBarState(),
                 focus = remember { FocusRequester() },
                 onUpdateApp = {},
-                onAudioLanguage = {},
-                onSubtitleLanguage = {},
                 onCaptionPreferences = {},
                 onThemeMode = {}
             )
         }
         checkLightAndDark()
-        compose.onNodeWithText(string(R.string.subtitle_language)).performClick()
+        compose.onNodeWithText(string(R.string.theme)).performClick()
         checkLightAndDark()
     }
 

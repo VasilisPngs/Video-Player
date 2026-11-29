@@ -23,14 +23,8 @@
     <string name="delete_folder_message">Ο φάκελος %1$s και όλα τα περιεχόμενά του θα διαγραφούν μόνιμα. Αυτή η ενέργεια δεν μπορεί να αναιρεθεί.</string>
     <string name="delete_failed">Δεν ήταν δυνατή η διαγραφή</string>
     <string name="playback">Αναπαραγωγή</string>
-    <string name="audio_language">Γλώσσα ήχου</string>
-    <string name="audio_language_first">Πρώτο κανάλι (αρχική γλώσσα)</string>
-    <string name="subtitle_language">Γλώσσα υπότιτλων</string>
     <string name="caption_preferences">Προτιμήσεις υπότιτλων</string>
     <string name="caption_size_and_style">Μέγεθος και στιλ υποτίτλων</string>
-    <string name="language_greek">Ελληνικά</string>
-    <string name="language_english">Αγγλικά</string>
-    <string name="subtitles_off">Κανένα</string>
     <string name="appearance">Εμφάνιση</string>
     <string name="theme">Θέμα</string>
     <string name="theme_system">Προεπιλογή συστήματος</string>
@@ -44,11 +38,6 @@
     <string name="self_update_failed">Δεν ήταν δυνατή η ενημέρωση. Δοκιμάστε ξανά.</string>
     <string name="app_updated">Η εφαρμογή ενημερώθηκε</string>
     <string name="play">Αναπαραγωγή</string>
-    <string name="pause">Παύση</string>
-    <string name="rewind">Μετάβαση πίσω κατά 10 δευτερόλεπτα</string>
-    <string name="fast_forward">Μετάβαση εμπρός κατά 10 δευτερόλεπτα</string>
-    <string name="audio">Ήχος</string>
-    <string name="subtitles">Υπότιτλοι</string>
     <string name="subtitle_sync">Συγχρονισμός υπότιτλων</string>
     <string name="subtitle_sync_value">%1$+.1f δευτ.</string>
     <string name="subtitle_sync_earlier">Νωρίτερα</string>
@@ -59,7 +48,6 @@
         <item quantity="other">Ξεκινά σε %1$d δευτερόλεπτα</item>
     </plurals>
     <string name="refresh_rate_changing">Αλλαγή ρυθμού ανανέωσης…</string>
-    <string name="track_label" translatable="false">%1$s · %2$s</string>
     <string name="playback_failed">Δεν ήταν δυνατή η αναπαραγωγή</string>
     <string name="error_with_code">%1$s (%2$s)</string>
     <string name="error_code_http" translatable="false">HTTP %1$d</string>

@@ -20,7 +20,6 @@ import androidx.media3.exoplayer.FormatHolder
 import androidx.media3.exoplayer.ForwardingRenderer
 import androidx.media3.exoplayer.Renderer
 import androidx.media3.exoplayer.RendererConfiguration
-import androidx.media3.exoplayer.SeekParameters
 import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.source.MediaSource
@@ -38,7 +37,7 @@ import com.sigpwned.chardet4j.Chardet
 import java.nio.charset.Charset
 import kotlin.jvm.optionals.getOrNull
 
-internal const val SEEK_INCREMENT_MS = 10_000L
+private const val SEEK_INCREMENT_MS = 10_000L
 private const val TS_TIMESTAMP_SEARCH_PACKETS = 1500
 private const val REWIND_WINDOW_US = 300_000_000L
 
@@ -60,11 +59,16 @@ internal fun buildPlayer(context: Context, delay: SubtitleDelay): ExoPlayer {
     val mediaSources = DefaultMediaSourceFactory(context, extractors).setSubtitleParserFactory(DefaultSubtitleParserFactory(SubtitleCharsetDetector))
     val tracks = DefaultTrackSelector(
         context,
-        DefaultTrackSelector.Parameters.Builder().setAllowInvalidateSelectionsOnRendererCapabilitiesChange(true).build()
+        DefaultTrackSelector.Parameters.Builder()
+            .setPreferredTextLanguage(GREEK)
+            .setAllowInvalidateSelectionsOnRendererCapabilitiesChange(true)
+            .build()
     )
     val renderers = PlayerRenderersFactory(context, delay)
     val player = ExoPlayer.Builder(context, renderers, mediaSources)
         .setTrackSelector(tracks)
+        .setSeekBackIncrementMs(SEEK_INCREMENT_MS)
+        .setSeekForwardIncrementMs(SEEK_INCREMENT_MS)
         .setAudioAttributes(
             AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(),
             true
@@ -82,12 +86,6 @@ internal fun buildPlayer(context: Context, delay: SubtitleDelay): ExoPlayer {
         if (Thread.currentThread() === looper.thread) notify() else Handler(looper).post(notify)
     }
     return player
-}
-
-internal fun ExoPlayer.skip(forward: Boolean) {
-    setSeekParameters(if (forward) SeekParameters.NEXT_SYNC else SeekParameters.PREVIOUS_SYNC)
-    val target = (currentPosition + if (forward) SEEK_INCREMENT_MS else -SEEK_INCREMENT_MS).coerceAtLeast(0)
-    seekTo(duration.takeIf { it != C.TIME_UNSET }?.let(target::coerceAtMost) ?: target)
 }
 
 private class PlayerRenderersFactory(context: Context, private val delay: SubtitleDelay) : DefaultRenderersFactory(context) {

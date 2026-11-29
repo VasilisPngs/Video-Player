@@ -36,16 +36,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.vasilispngs.videoplayer.R
-import com.vasilispngs.videoplayer.data.AudioLanguage
-import com.vasilispngs.videoplayer.data.PlaybackSettings
 import com.vasilispngs.videoplayer.data.SelfUpdate
-import com.vasilispngs.videoplayer.data.SubtitleLanguage
 import com.vasilispngs.videoplayer.data.ThemeMode
 import kotlin.math.roundToInt
-
-private enum class Choice { AudioLanguage, SubtitleLanguage, Theme }
-
-private const val PLAYBACK_ROWS = 3
 
 @Composable
 fun SettingsScreen(
@@ -55,14 +48,12 @@ fun SettingsScreen(
     barState: TopAppBarState,
     focus: FocusRequester
 ) {
-    val settings by viewModel.settings.collectAsStateWithLifecycle()
     val selfUpdate by viewModel.selfUpdate.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val activity = LocalActivity.current
     val notifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { viewModel.updateApp() }
 
     SettingsContent(
-        settings = settings,
         themeMode = themeMode,
         selfUpdate = selfUpdate,
         listState = listState,
@@ -75,8 +66,6 @@ fun SettingsScreen(
                 viewModel.updateApp()
             }
         },
-        onAudioLanguage = viewModel::setAudioLanguage,
-        onSubtitleLanguage = viewModel::setSubtitleLanguage,
         onCaptionPreferences = { val _ = runCatching { context.startActivity(Intent(Settings.ACTION_CAPTIONING_SETTINGS)) } },
         onThemeMode = viewModel::setThemeMode
     )
@@ -84,19 +73,16 @@ fun SettingsScreen(
 
 @Composable
 internal fun SettingsContent(
-    settings: PlaybackSettings,
     themeMode: ThemeMode,
     selfUpdate: SelfUpdate,
     listState: LazyListState,
     barState: TopAppBarState,
     focus: FocusRequester,
     onUpdateApp: () -> Unit,
-    onAudioLanguage: (AudioLanguage) -> Unit,
-    onSubtitleLanguage: (SubtitleLanguage) -> Unit,
     onCaptionPreferences: () -> Unit,
     onThemeMode: (ThemeMode) -> Unit
 ) {
-    var choice by rememberSaveable { mutableStateOf<Choice?>(null) }
+    var themeDialog by rememberSaveable { mutableStateOf(false) }
 
     ListScreen(title = stringResource(R.string.settings), focus = focus, onBack = null, barState = barState) { contentPadding, nestedScroll ->
         LazyColumn(
@@ -114,59 +100,29 @@ internal fun SettingsContent(
             }
 
             item(key = "playback", contentType = HEADER) { SectionHeader(text = stringResource(R.string.playback)) }
-            item(key = "audio-language", contentType = ROW) {
-                ValueItem(R.string.audio_language, stringResource(settings.audioLanguage.labelRes), 0, PLAYBACK_ROWS) { choice = Choice.AudioLanguage }
-            }
-            item(key = "subtitle-language", contentType = ROW) {
-                ValueItem(R.string.subtitle_language, stringResource(settings.subtitleLanguage.labelRes), 1, PLAYBACK_ROWS) { choice = Choice.SubtitleLanguage }
-            }
             item(key = "caption-preferences", contentType = ROW) {
-                ValueItem(R.string.caption_preferences, stringResource(R.string.caption_size_and_style), 2, PLAYBACK_ROWS, onCaptionPreferences)
+                ValueItem(R.string.caption_preferences, stringResource(R.string.caption_size_and_style), 0, 1, onCaptionPreferences)
             }
 
             item(key = "appearance", contentType = HEADER) { SectionHeader(text = stringResource(R.string.appearance)) }
             item(key = "theme", contentType = ROW) {
-                ValueItem(R.string.theme, stringResource(themeMode.labelRes), 0, 1) { choice = Choice.Theme }
+                ValueItem(R.string.theme, stringResource(themeMode.labelRes), 0, 1) { themeDialog = true }
             }
         }
     }
 
-    val close = { choice = null }
-    when (choice) {
-        Choice.AudioLanguage -> OptionDialog(
-            title = stringResource(R.string.audio_language),
-            options = AudioLanguage.entries,
-            current = settings.audioLanguage,
-            label = { stringResource(it.labelRes) },
-            onDismiss = close,
-            onSelect = {
-                close()
-                onAudioLanguage(it)
-            }
-        )
-        Choice.SubtitleLanguage -> OptionDialog(
-            title = stringResource(R.string.subtitle_language),
-            options = SubtitleLanguage.entries,
-            current = settings.subtitleLanguage,
-            label = { stringResource(it.labelRes) },
-            onDismiss = close,
-            onSelect = {
-                close()
-                onSubtitleLanguage(it)
-            }
-        )
-        Choice.Theme -> OptionDialog(
+    if (themeDialog) {
+        OptionDialog(
             title = stringResource(R.string.theme),
             options = ThemeMode.entries,
             current = themeMode,
             label = { stringResource(it.labelRes) },
-            onDismiss = close,
+            onDismiss = { themeDialog = false },
             onSelect = {
-                close()
+                themeDialog = false
                 onThemeMode(it)
             }
         )
-        null -> Unit
     }
 }
 
@@ -220,20 +176,4 @@ private val ThemeMode.labelRes: Int
         ThemeMode.System -> R.string.theme_system
         ThemeMode.Light -> R.string.theme_light
         ThemeMode.Dark -> R.string.theme_dark
-    }
-
-@get:StringRes
-private val AudioLanguage.labelRes: Int
-    get() = when (this) {
-        AudioLanguage.First -> R.string.audio_language_first
-        AudioLanguage.Greek -> R.string.language_greek
-        AudioLanguage.English -> R.string.language_english
-    }
-
-@get:StringRes
-private val SubtitleLanguage.labelRes: Int
-    get() = when (this) {
-        SubtitleLanguage.Greek -> R.string.language_greek
-        SubtitleLanguage.English -> R.string.language_english
-        SubtitleLanguage.Off -> R.string.subtitles_off
     }

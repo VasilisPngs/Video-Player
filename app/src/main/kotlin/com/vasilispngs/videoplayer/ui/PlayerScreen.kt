@@ -4,111 +4,86 @@ package com.vasilispngs.videoplayer.ui
 
 import android.hardware.display.DisplayManager
 import android.net.Uri
-import android.text.format.DateUtils
-import android.view.accessibility.CaptioningManager
+import android.util.Pair
+import android.util.TypedValue
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
+import android.widget.FrameLayout
+import android.widget.ImageButton
+import android.widget.ImageView
 import androidx.annotation.DrawableRes
 import androidx.annotation.OptIn
 import androidx.annotation.StringRes
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.HorizontalFloatingToolbar
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButtonDefaults
-import androidx.compose.material3.LinearWavyProgressIndicator
-import androidx.compose.material3.LoadingIndicator
+import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scrim
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.input.key.KeyEventType
-import androidx.compose.ui.input.key.key
-import androidx.compose.ui.input.key.onKeyEvent
-import androidx.compose.ui.input.key.type
 import androidx.compose.ui.keepScreenOn
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalWindow
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.media3.common.C
+import androidx.media3.common.ErrorMessageProvider
+import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.Tracks
-import androidx.media3.common.text.SubtitleStyle
 import androidx.media3.common.util.UnstableApi
-import androidx.media3.common.util.Util
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.session.MediaSession
-import androidx.media3.ui.DefaultTrackNameProvider
-import androidx.media3.ui.PlayerControlView
-import androidx.media3.ui.SubtitleView
-import androidx.media3.ui.compose.ContentFrame
-import androidx.media3.ui.compose.SURFACE_TYPE_SURFACE_VIEW
-import androidx.media3.ui.compose.state.rememberCuesState
-import androidx.media3.ui.compose.state.rememberErrorState
-import androidx.media3.ui.compose.state.rememberPlayPauseButtonState
-import androidx.media3.ui.compose.state.rememberProgressStateWithTickInterval
+import androidx.media3.ui.PlayerView
 import androidx.navigationevent.NavigationEventInfo
 import androidx.navigationevent.compose.NavigationBackHandler
 import androidx.navigationevent.compose.rememberNavigationEventState
 import com.vasilispngs.videoplayer.R
-import com.vasilispngs.videoplayer.data.ErrorCode
 import com.vasilispngs.videoplayer.data.fileName
-import com.vasilispngs.videoplayer.player.audio
 import com.vasilispngs.videoplayer.player.buildPlayer
 import com.vasilispngs.videoplayer.player.matchFrameRate
-import com.vasilispngs.videoplayer.player.skip
-import com.vasilispngs.videoplayer.player.text
 import com.vasilispngs.videoplayer.ui.theme.VideoPlayerTheme
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
 private const val NEXT_COUNTDOWN_SECONDS = 10
-private const val PROGRESS_TICK_MS = 1_000L
-
-private enum class Menu { Audio, Subtitles }
+private const val CONTROLS_FADE_MS = 250L
 
 @Composable
 fun PlayerScreen(viewModel: PlayerViewModel, onExit: () -> Unit, onNext: (Uri) -> Unit) {
@@ -144,37 +119,84 @@ fun PlayerScreen(viewModel: PlayerViewModel, onExit: () -> Unit, onNext: (Uri) -
     }
 }
 
-@kotlin.OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun PlayerContent(
-    player: ExoPlayer,
+internal fun PlayerContent(
+    player: Player,
     viewModel: PlayerViewModel,
     frameRateNotice: CompletableDeferred<Unit>?,
     onExit: () -> Unit,
     onNext: (Uri) -> Unit
 ) {
+    val context = LocalContext.current
     val subtitleDelay by viewModel.subtitleDelayMs.collectAsStateWithLifecycle()
-    val playPause = rememberPlayPauseButtonState(player)
-    val error = rememberErrorState(player).error
     val exit by rememberUpdatedState(onExit)
-    var controls by remember { mutableStateOf(false) }
-    var focusControls by remember { mutableStateOf(false) }
-    var menu by remember { mutableStateOf<Menu?>(null) }
+    val resources = LocalResources.current
+    var controller by remember { mutableStateOf(false) }
+    var fullyVisible by remember { mutableStateOf(false) }
     var syncing by remember { mutableStateOf(false) }
     var next by remember { mutableStateOf<Uri?>(null) }
-    var interactions by remember { mutableIntStateOf(0) }
-    var rootFocused by remember { mutableStateOf(false) }
-    val root = remember { FocusRequester() }
-    val playFocus = remember { FocusRequester() }
-    val playing = !playPause.showPlay
-    val hide = {
-        root.requestFocus()
-        controls = false
-        syncing = false
+    var playing by remember { mutableStateOf(player.isPlaying) }
+    var subtitles by remember { mutableStateOf(player.currentTracks.isTypeSelected(C.TRACK_TYPE_TEXT)) }
+    val density = LocalDensity.current
+    val margin = with(density) { IntOffset(TvOverscanHorizontal.roundToPx(), TvOverscanVertical.roundToPx()) }
+    val minimumSize = with(density) { LocalMinimumInteractiveComponentSize.current.roundToPx() }
+    val syncLabel = stringResource(R.string.subtitle_sync)
+    val sync = remember(context) {
+        ImageButton(context).apply {
+            setImageResource(R.drawable.ic_av_timer)
+            scaleType = ImageView.ScaleType.CENTER
+            minimumWidth = minimumSize
+            minimumHeight = minimumSize
+            contentDescription = syncLabel
+            alpha = 0f
+            setBackgroundResource(TypedValue().also { context.theme.resolveAttribute(android.R.attr.selectableItemBackgroundBorderless, it, true) }.resourceId)
+            visibility = View.GONE
+        }
+    }
+    val view = remember(context) {
+        PlayerView(context).apply {
+            isFocusable = true
+            isFocusableInTouchMode = true
+            setEnableComposeSurfaceSyncWorkaround(true)
+            setControllerAutoShow(false)
+            setShowBuffering(PlayerView.SHOW_BUFFERING_WHEN_PLAYING)
+            setShowSubtitleButton(true)
+            setShowPreviousButton(false)
+            setShowNextButton(false)
+            setControllerVisibilityListener(
+                PlayerView.ControllerVisibilityListener {
+                    controller = it == View.VISIBLE
+                    fullyVisible = isControllerFullyVisible
+                }
+            )
+            setErrorMessageProvider(
+                ErrorMessageProvider<PlaybackException> {
+                    Pair.create(0, resources.getString(R.string.error_with_code, resources.getString(R.string.playback_failed), it.errorCodeName))
+                }
+            )
+            addView(
+                sync,
+                FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.END)
+                    .apply { setMargins(margin.x, margin.y, margin.x, margin.y) }
+            )
+            sync.setOnClickListener {
+                hideController()
+                syncing = true
+            }
+        }
     }
 
-    DisposableEffect(player) {
+    DisposableEffect(view, player) {
+        view.player = player
         val listener = object : Player.Listener {
+            override fun onIsPlayingChanged(isPlaying: Boolean) {
+                playing = isPlaying
+            }
+
+            override fun onTracksChanged(tracks: Tracks) {
+                subtitles = tracks.isTypeSelected(C.TRACK_TYPE_TEXT)
+            }
+
             override fun onPlaybackStateChanged(playbackState: Int) {
                 if (playbackState != Player.STATE_ENDED) {
                     next = null
@@ -185,85 +207,48 @@ private fun PlayerContent(
             }
         }
         player.addListener(listener)
-        onDispose { player.removeListener(listener) }
-    }
-
-    val switching = frameRateNotice != null
-    LaunchedEffect(switching) { if (!switching) root.requestFocus() }
-
-    LaunchedEffect(controls, focusControls) {
-        if (controls && focusControls) {
-            playFocus.requestFocus()
-            focusControls = false
+        onDispose {
+            player.removeListener(listener)
+            view.player = null
         }
     }
 
-    LaunchedEffect(controls, interactions, playing, menu) {
-        if (controls && playing && menu == null) {
-            delay(PlayerControlView.DEFAULT_SHOW_TIMEOUT_MS.milliseconds)
-            hide()
+    val overlay = syncing || next != null || frameRateNotice != null
+    val syncShown = fullyVisible && subtitles
+    SideEffect {
+        view.useController = !overlay
+    }
+    SideEffect(syncShown) {
+        sync.animate().cancel()
+        if (syncShown) {
+            sync.visibility = View.VISIBLE
+            sync.animate().alpha(1f).setDuration(CONTROLS_FADE_MS)
+        } else {
+            sync.animate().alpha(0f).setDuration(CONTROLS_FADE_MS).withEndAction { sync.visibility = View.GONE }
+        }
+    }
+    LaunchedEffect(overlay) {
+        if (!overlay) {
+            withFrameNanos {}
+            view.requestFocus()
         }
     }
 
     NavigationBackHandler(
         state = rememberNavigationEventState(NavigationEventInfo.None),
-        isBackEnabled = controls || syncing,
-        onBackCompleted = hide
+        isBackEnabled = controller || syncing,
+        onBackCompleted = {
+            view.hideController()
+            syncing = false
+        }
     )
 
     Box(
         modifier = Modifier
             .fillMaxSize()
             .then(if (playing) Modifier.keepScreenOn() else Modifier)
-            .onFocusChanged { rootFocused = it.isFocused }
-            .focusRequester(root)
-            .focusable()
-            .onKeyEvent { event ->
-                if (event.type != KeyEventType.KeyDown) return@onKeyEvent false
-                interactions++
-                if (!rootFocused) return@onKeyEvent false
-                when (event.key) {
-                    Key.DirectionCenter, Key.Enter, Key.NumPadEnter -> {
-                        Util.handlePlayPauseButtonAction(player)
-                        controls = !player.playWhenReady
-                    }
-                    Key.DirectionLeft, Key.DirectionRight -> {
-                        player.skip(forward = event.key == Key.DirectionRight)
-                        controls = true
-                    }
-                    Key.DirectionUp, Key.DirectionDown -> {
-                        controls = true
-                        focusControls = true
-                    }
-                    else -> return@onKeyEvent false
-                }
-                true
-            }
     ) {
-        ContentFrame(
-            player = player,
-            modifier = Modifier.fillMaxSize(),
-            surfaceType = SURFACE_TYPE_SURFACE_VIEW,
-            subtitles = { Subtitles(player = player) }
-        )
-        if (playPause.showBuffering) LoadingIndicator(modifier = Modifier.align(Alignment.Center))
-        AnimatedVisibility(
-            visible = controls,
-            modifier = Modifier.matchParentSize(),
-            enter = fadeIn(MaterialTheme.motionScheme.defaultEffectsSpec()),
-            exit = fadeOut(MaterialTheme.motionScheme.defaultEffectsSpec())
-        ) {
-            Box(modifier = Modifier.fillMaxSize()) {
-                Controls(
-                    player = player,
-                    title = viewModel.uri.fileName,
-                    playing = playing,
-                    playFocus = playFocus,
-                    onAudio = { menu = Menu.Audio },
-                    onSubtitles = { menu = Menu.Subtitles }
-                )
-            }
-        }
+        AndroidView(factory = { view }, modifier = Modifier.fillMaxSize())
         if (syncing) {
             SubtitleSync(
                 delayMs = subtitleDelay,
@@ -287,144 +272,6 @@ private fun PlayerContent(
             )
         }
         frameRateNotice?.let { notice -> FrameRateNotice(onPlay = { notice.complete(Unit) }, modifier = Modifier.align(Alignment.Center)) }
-        error?.let { CenteredMessage(text = stringResource(R.string.playback_failed).withCode(ErrorCode.Named(it.errorCodeName))) }
-    }
-
-    val tracks = remember(menu) { player.currentTracks }
-    when (menu) {
-        Menu.Audio -> OptionDialog<Tracks.Group?>(
-            title = stringResource(R.string.audio),
-            options = tracks.audio,
-            current = tracks.audio.firstOrNull(Tracks.Group::isSelected),
-            label = { group -> group?.let { trackName(it) }.orEmpty() },
-            onDismiss = { menu = null },
-            onSelect = { group ->
-                menu = null
-                group?.let { viewModel.chooseAudio(player, it) }
-            }
-        )
-        Menu.Subtitles -> {
-            val current = tracks.text.firstOrNull(Tracks.Group::isSelected)
-            OptionDialog<Tracks.Group?>(
-                title = stringResource(R.string.subtitles),
-                options = listOf(null) + tracks.text,
-                current = current,
-                label = { group -> group?.let { trackName(it) } ?: stringResource(R.string.subtitles_off) },
-                onDismiss = { menu = null },
-                onSelect = {
-                    menu = null
-                    viewModel.chooseText(player, it)
-                },
-                extraButton = {
-                    TextButton(
-                        onClick = {
-                            menu = null
-                            controls = false
-                            syncing = true
-                        },
-                        enabled = current != null,
-                        shapes = ButtonDefaults.shapes()
-                    ) {
-                        Text(text = stringResource(R.string.subtitle_sync))
-                    }
-                }
-            )
-        }
-        null -> Unit
-    }
-}
-
-@Composable
-private fun Subtitles(player: Player) {
-    val context = LocalContext.current
-    val view = remember(context) { SubtitleView(context) }
-    val captioning = remember(context) { context.getSystemService(CaptioningManager::class.java) }
-    var style by remember(captioning) { mutableStateOf(captioning.userStyle) }
-    var scale by remember(captioning) { mutableFloatStateOf(captioning.fontScale) }
-    DisposableEffect(captioning) {
-        val listener = object : CaptioningManager.CaptioningChangeListener() {
-            override fun onUserStyleChanged(userStyle: CaptioningManager.CaptionStyle) {
-                style = userStyle
-            }
-
-            override fun onFontScaleChanged(fontScale: Float) {
-                scale = fontScale
-            }
-        }
-        captioning.addCaptioningChangeListener(listener)
-        onDispose { captioning.removeCaptioningChangeListener(listener) }
-    }
-    val cues = rememberCuesState(player).cues
-    AndroidView(
-        factory = { view },
-        modifier = Modifier.fillMaxSize(),
-        update = {
-            it.setStyle(SubtitleStyle.fromCaptionStyle(style))
-            it.setFractionalTextSize(SubtitleView.DEFAULT_TEXT_SIZE_FRACTION * scale)
-            it.setCues(cues)
-        }
-    )
-}
-
-@Composable
-private fun BoxScope.Controls(
-    player: ExoPlayer,
-    title: String,
-    playing: Boolean,
-    playFocus: FocusRequester,
-    onAudio: () -> Unit,
-    onSubtitles: () -> Unit
-) {
-    val progress = rememberProgressStateWithTickInterval(player, PROGRESS_TICK_MS)
-    val playPause = rememberPlayPauseButtonState(player)
-    Scrim(contentDescription = null, modifier = Modifier.matchParentSize(), onClick = null)
-    Column(
-        modifier = Modifier
-            .align(Alignment.BottomCenter)
-            .fillMaxWidth()
-            .padding(horizontal = TvOverscanHorizontal, vertical = TvOverscanVertical),
-        verticalArrangement = Arrangement.spacedBy(ContentMargin)
-    ) {
-        Text(text = title, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        if (progress.durationMs > 0) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(ContentMargin)) {
-                Text(text = elapsed(progress.currentPositionMs), style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = TABULAR_FIGURES))
-                LinearWavyProgressIndicator(
-                    progress = { progress.currentPositionMs.toFloat() / progress.durationMs },
-                    modifier = Modifier.weight(1f),
-                    amplitude = { if (playing) 1f else 0f }
-                )
-                Text(text = elapsed(progress.durationMs), style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = TABULAR_FIGURES))
-            }
-        }
-        Box(modifier = Modifier.fillMaxWidth()) {
-            Row(
-                modifier = Modifier.align(Alignment.Center),
-                horizontalArrangement = Arrangement.spacedBy(ContentMargin),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                ControlButton(icon = R.drawable.ic_replay_10, label = R.string.rewind, onClick = { player.skip(forward = false) })
-                FilledIconButton(
-                    onClick = playPause::onClick,
-                    shapes = IconButtonDefaults.shapes(IconButtonDefaults.mediumRoundShape, IconButtonDefaults.mediumPressedShape),
-                    modifier = Modifier
-                        .size(IconButtonDefaults.mediumContainerSize())
-                        .focusRequester(playFocus),
-                    enabled = playPause.isEnabled
-                ) {
-                    Icon(
-                        painter = painterResource(if (playPause.showPlay) R.drawable.ic_play else R.drawable.ic_pause),
-                        contentDescription = stringResource(if (playPause.showPlay) R.string.play else R.string.pause),
-                        modifier = Modifier.size(IconButtonDefaults.mediumIconSize)
-                    )
-                }
-                ControlButton(icon = R.drawable.ic_forward_10, label = R.string.fast_forward, onClick = { player.skip(forward = true) })
-            }
-            Row(modifier = Modifier.align(Alignment.CenterEnd), horizontalArrangement = Arrangement.spacedBy(SmallSpacing)) {
-                ControlButton(icon = R.drawable.ic_audiotrack, label = R.string.audio, onClick = onAudio)
-                ControlButton(icon = R.drawable.ic_subtitles, label = R.string.subtitles, onClick = onSubtitles)
-            }
-        }
     }
 }
 
@@ -506,15 +353,3 @@ private fun CenteredMessage(text: String) {
         Text(text = text, style = MaterialTheme.typography.bodyLarge, textAlign = TextAlign.Center)
     }
 }
-
-@Composable
-private fun trackName(group: Tracks.Group): String {
-    val resources = LocalResources.current
-    val provider = remember(resources) { DefaultTrackNameProvider(resources) }
-    val format = group.getTrackFormat(0)
-    val name = provider.getTrackName(format)
-    return format.label?.takeIf { it.isNotBlank() && it !in name }?.let { resources.getString(R.string.track_label, name, it) } ?: name
-}
-
-private fun elapsed(milliseconds: Long): String = DateUtils.formatElapsedTime(milliseconds.coerceAtLeast(0) / 1000)
-

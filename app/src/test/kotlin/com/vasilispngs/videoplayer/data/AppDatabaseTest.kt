@@ -37,8 +37,35 @@ class AppDatabaseTest {
         }
 
         SQLiteDatabase.openDatabase(path.path, null, SQLiteDatabase.OPEN_READONLY).use { db ->
-            assertEquals(2, db.version)
+            assertEquals(3, db.version)
             db.rawQuery("SELECT name FROM sqlite_master WHERE name = 'computers'", null).use { assertEquals(0, it.count) }
+        }
+    }
+
+    @Test
+    fun `keeps the progress and subtitle delay and drops the remembered tracks when it upgrades from the second version`() = runTest {
+        path.parentFile?.mkdirs()
+        SQLiteDatabase.openOrCreateDatabase(path, null).use { db ->
+            db.execSQL("CREATE TABLE IF NOT EXISTS `playback` (`uri` TEXT NOT NULL, `size` INTEGER NOT NULL, `position_ms` INTEGER NOT NULL, `duration_ms` INTEGER NOT NULL, `audio_track` TEXT, `text_chosen` INTEGER NOT NULL, `text_track` TEXT, `subtitle_delay_ms` INTEGER NOT NULL, `updated_at` INTEGER NOT NULL, PRIMARY KEY(`uri`, `size`))")
+            db.execSQL("CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)")
+            db.execSQL("INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '7b8696b7e1772335b83fac5fcd91c775')")
+            db.execSQL("INSERT INTO playback VALUES ('$USB_MOVIE', 1, 60000, 7200000, '0:2', 1, '1:0', -400, 2)")
+            db.version = 2
+        }
+
+        val database = AppDatabase.create(context)
+        try {
+            assertEquals(listOf(Playback(USB_MOVIE, 1, 60_000, 7_200_000, -400, 2)), database.playback().inProgress().first())
+        } finally {
+            database.close()
+        }
+
+        SQLiteDatabase.openDatabase(path.path, null, SQLiteDatabase.OPEN_READONLY).use { db ->
+            assertEquals(3, db.version)
+            db.rawQuery("SELECT name FROM pragma_table_info('playback')", null).use { cursor ->
+                val columns = buildList { while (cursor.moveToNext()) add(cursor.getString(0)) }
+                assertEquals(listOf("uri", "size", "position_ms", "duration_ms", "subtitle_delay_ms", "updated_at"), columns)
+            }
         }
     }
 

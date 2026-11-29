@@ -20,35 +20,11 @@ enum class ThemeMode(val nightMode: Int) {
     Dark(UiModeManager.MODE_NIGHT_YES)
 }
 
-enum class AudioLanguage(val code: String?) {
-    First(null),
-    Greek(GREEK),
-    English(ENGLISH)
-}
-
-enum class SubtitleLanguage(val code: String?) {
-    Greek(GREEK),
-    English(ENGLISH),
-    Off(null)
-}
-
-data class PlaybackSettings(
-    val audioLanguage: AudioLanguage = AudioLanguage.First,
-    val subtitleLanguage: SubtitleLanguage = SubtitleLanguage.Greek
-)
-
 class AppPreferences(
     private val context: Context,
     private val store: DataStore<Preferences> = context.appPreferences
 ) {
     val themeMode: Flow<ThemeMode> = store.data.map { it.read(THEME_MODE, ThemeMode.System) }.distinctUntilChanged()
-
-    val playback: Flow<PlaybackSettings> = store.data.map {
-        PlaybackSettings(
-            audioLanguage = it.read(AUDIO_LANGUAGE, AudioLanguage.First),
-            subtitleLanguage = it.read(SUBTITLE_LANGUAGE, SubtitleLanguage.Greek)
-        )
-    }.distinctUntilChanged()
 
     suspend fun setThemeMode(mode: ThemeMode) {
         store.edit { it[THEME_MODE] = mode.name }
@@ -56,10 +32,6 @@ class AppPreferences(
     }
 
     suspend fun restoreThemeMode(): ThemeMode = themeMode.first().also(::applyNightMode)
-
-    suspend fun setAudioLanguage(value: AudioLanguage) = store.edit { it[AUDIO_LANGUAGE] = value.name }
-
-    suspend fun setSubtitleLanguage(value: SubtitleLanguage) = store.edit { it[SUBTITLE_LANGUAGE] = value.name }
 
     private inline fun <reified T : Enum<T>> Preferences.read(key: Preferences.Key<String>, default: T): T =
         enumValues<T>().firstOrNull { it.name == this[key] } ?: default
@@ -70,10 +42,5 @@ class AppPreferences(
 
     private companion object {
         val THEME_MODE = stringPreferencesKey("theme_mode")
-        val AUDIO_LANGUAGE = stringPreferencesKey("audio_language")
-        val SUBTITLE_LANGUAGE = stringPreferencesKey("subtitle_language")
     }
 }
-
-internal const val GREEK = "el"
-internal const val ENGLISH = "en"

@@ -35,26 +35,6 @@ class AppPreferencesTest {
         assertEquals(UiModeManager.MODE_NIGHT_YES, shadowOf(uiModeManager).applicationNightMode)
     }
 
-    @Test
-    fun `starts with the first audio track and Greek subtitles`() = runTest {
-        assertEquals(
-            PlaybackSettings(AudioLanguage.First, SubtitleLanguage.Greek),
-            preferences().playback.first()
-        )
-    }
-
-    @Test
-    fun `remembers every playback setting`() = runTest {
-        val preferences = preferences()
-        preferences.setAudioLanguage(AudioLanguage.English)
-        preferences.setSubtitleLanguage(SubtitleLanguage.Off)
-
-        assertEquals(
-            PlaybackSettings(AudioLanguage.English, SubtitleLanguage.Off),
-            preferences.playback.first()
-        )
-    }
-
     private fun TestScope.preferences() = AppPreferences(
         context,
         PreferenceDataStoreFactory.create(scope = backgroundScope) { File(folder.root, "app.preferences_pb") }

@@ -3,9 +3,7 @@ package com.vasilispngs.videoplayer.player
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem.SubtitleConfiguration
 import androidx.media3.common.MimeTypes
-import com.vasilispngs.videoplayer.data.ENGLISH
 import com.vasilispngs.videoplayer.data.Entry
-import com.vasilispngs.videoplayer.data.GREEK
 import com.vasilispngs.videoplayer.data.Kind
 import com.vasilispngs.videoplayer.data.Library
 
@@ -15,6 +13,8 @@ private val SUBTITLE_TYPES = mapOf(
     "ssa" to MimeTypes.TEXT_SSA,
     "vtt" to MimeTypes.TEXT_VTT
 )
+internal const val GREEK = "el"
+private const val ENGLISH = "en"
 private val GREEK_TAGS = setOf("el", "gr", "gre", "ell", "greek")
 private val ENGLISH_TAGS = setOf("en", "eng", "english")
 private const val FORCED_TAG = "forced"

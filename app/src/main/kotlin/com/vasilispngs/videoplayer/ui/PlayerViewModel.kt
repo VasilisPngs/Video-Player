@@ -9,7 +9,6 @@ import androidx.media3.common.MediaMetadata
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.Tracks
-import com.vasilispngs.videoplayer.data.AppPreferences
 import com.vasilispngs.videoplayer.data.ErrorCode
 import com.vasilispngs.videoplayer.data.Kind
 import com.vasilispngs.videoplayer.data.Library
@@ -19,12 +18,7 @@ import com.vasilispngs.videoplayer.data.errorCode
 import com.vasilispngs.videoplayer.data.fileName
 import com.vasilispngs.videoplayer.data.parent
 import com.vasilispngs.videoplayer.player.SubtitleDelay
-import com.vasilispngs.videoplayer.player.chooseTracks
 import com.vasilispngs.videoplayer.player.externalSubtitles
-import com.vasilispngs.videoplayer.player.id
-import com.vasilispngs.videoplayer.player.select
-import com.vasilispngs.videoplayer.player.selectAudio
-import com.vasilispngs.videoplayer.player.selectText
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.async
@@ -43,7 +37,6 @@ class PlayerViewModel(
     val uri: Uri,
     private val library: Library,
     private val playback: PlaybackDao,
-    private val preferences: AppPreferences,
     private val appScope: CoroutineScope
 ) : ViewModel() {
     private val delayMs = MutableStateFlow(0L)
@@ -73,17 +66,9 @@ class PlayerViewModel(
         }
         val saved = checkNotNull(memory)
         player.setMediaItem(item, saved.positionMs)
-        player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
-            .setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, true)
-            .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
-            .build()
         prepared = true
         player.prepare()
-        val tracks = player.tracks()
-        if (!tracks.isEmpty) {
-            player.select(chooseTracks(tracks, preferences.playback.first(), saved))
-            tracks.groups.firstOrNull { it.type == C.TRACK_TYPE_VIDEO }?.let { matchFrameRate(it.getTrackFormat(0).frameRate) }
-        }
+        player.tracks().groups.firstOrNull { it.type == C.TRACK_TYPE_VIDEO }?.let { matchFrameRate(it.getTrackFormat(0).frameRate) }
         player.playWhenReady = autoplay
     }
 
@@ -103,16 +88,6 @@ class PlayerViewModel(
         )
         memory = update
         appScope.launch { playback.save(update) }
-    }
-
-    fun chooseAudio(player: Player, group: Tracks.Group) {
-        player.selectAudio(group)
-        memory = memory?.copy(audioTrack = group.id)
-    }
-
-    fun chooseText(player: Player, group: Tracks.Group?) {
-        player.selectText(group)
-        memory = memory?.copy(textChosen = true, textTrack = group?.id)
     }
 
     fun shiftSubtitles(later: Boolean) {

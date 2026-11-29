@@ -8,14 +8,11 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.vasilispngs.videoplayer.VideoPlayerApplication
 import com.vasilispngs.videoplayer.data.AppPreferences
-import com.vasilispngs.videoplayer.data.AudioLanguage
 import com.vasilispngs.videoplayer.data.Library
 import com.vasilispngs.videoplayer.data.Playback
 import com.vasilispngs.videoplayer.data.PlaybackDao
-import com.vasilispngs.videoplayer.data.PlaybackSettings
 import com.vasilispngs.videoplayer.data.SelfUpdate
 import com.vasilispngs.videoplayer.data.SelfUpdater
-import com.vasilispngs.videoplayer.data.SubtitleLanguage
 import com.vasilispngs.videoplayer.data.ThemeMode
 import com.vasilispngs.videoplayer.data.Volume
 import com.vasilispngs.videoplayer.data.onMounted
@@ -40,8 +37,6 @@ class HomeViewModel(
     val inProgress: StateFlow<List<Playback>?> = combine(playback.inProgress(), volumes.filterNotNull()) { rows, mounted -> rows.onMounted(mounted) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), null)
 
-    val settings: StateFlow<PlaybackSettings> = preferences.playback.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), PlaybackSettings())
-
     val themeMode: StateFlow<ThemeMode?> = preferences.themeMode
         .onStart { preferences.restoreThemeMode() }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), null)
@@ -57,14 +52,6 @@ class HomeViewModel(
     fun setThemeMode(mode: ThemeMode) {
         if (themeMode.value == mode) return
         viewModelScope.launch { preferences.setThemeMode(mode) }
-    }
-
-    fun setAudioLanguage(value: AudioLanguage) {
-        viewModelScope.launch { preferences.setAudioLanguage(value) }
-    }
-
-    fun setSubtitleLanguage(value: SubtitleLanguage) {
-        viewModelScope.launch { preferences.setSubtitleLanguage(value) }
     }
 
     fun updateApp() = selfUpdater.update()

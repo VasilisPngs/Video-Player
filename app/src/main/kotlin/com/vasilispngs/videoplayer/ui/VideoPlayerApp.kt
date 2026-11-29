@@ -213,7 +213,7 @@ fun VideoPlayerApp(viewModel: HomeViewModel, themeMode: ThemeMode, modifier: Mod
             }
             entry<Screen.Player> { key ->
                 val player = viewModel {
-                    PlayerViewModel(key.uri.toUri(), container.library, container.playback, container.preferences, container.scope)
+                    PlayerViewModel(key.uri.toUri(), container.library, container.playback, container.scope)
                 }
                 PlayerScreen(
                     viewModel = player,
@@ -481,8 +481,7 @@ internal fun <T> OptionDialog(
     current: T,
     label: @Composable (T) -> String,
     onDismiss: () -> Unit,
-    onSelect: (T) -> Unit,
-    extraButton: (@Composable () -> Unit)? = null
+    onSelect: (T) -> Unit
 ) {
     val parentInput = LocalInputModeManager.current
     val focus = remember { FocusRequester() }
@@ -504,7 +503,6 @@ internal fun <T> OptionDialog(
                 }
             }
         },
-        dismissButton = extraButton,
         title = { Text(text = title) },
         text = {
             Column(modifier = Modifier.verticalScroll(rememberScrollState()).selectableGroup()) {

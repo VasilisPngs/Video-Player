@@ -5,6 +5,7 @@ import androidx.room3.AutoMigration
 import androidx.room3.ColumnInfo
 import androidx.room3.Dao
 import androidx.room3.Database
+import androidx.room3.DeleteColumn
 import androidx.room3.DeleteTable
 import androidx.room3.Entity
 import androidx.room3.Query
@@ -23,9 +24,6 @@ data class Playback(
     val size: Long,
     @ColumnInfo(name = "position_ms") val positionMs: Long = 0,
     @ColumnInfo(name = "duration_ms") val durationMs: Long = 0,
-    @ColumnInfo(name = "audio_track") val audioTrack: String? = null,
-    @ColumnInfo(name = "text_chosen") val textChosen: Boolean = false,
-    @ColumnInfo(name = "text_track") val textTrack: String? = null,
     @ColumnInfo(name = "subtitle_delay_ms") val subtitleDelayMs: Long = 0,
     @ColumnInfo(name = "updated_at") val updatedAt: Long = 0
 )
@@ -47,8 +45,11 @@ interface PlaybackDao {
 
 @Database(
     entities = [Playback::class],
-    version = 2,
-    autoMigrations = [AutoMigration(from = 1, to = 2, spec = AppDatabase.RemoveComputers::class)]
+    version = 3,
+    autoMigrations = [
+        AutoMigration(from = 1, to = 2, spec = AppDatabase.RemoveComputers::class),
+        AutoMigration(from = 2, to = 3, spec = AppDatabase.RemoveTrackChoices::class)
+    ]
 )
 abstract class AppDatabase : RoomDatabase() {
     abstract fun playback(): PlaybackDao
@@ -59,6 +60,11 @@ abstract class AppDatabase : RoomDatabase() {
             connection.execSQL("DELETE FROM playback WHERE uri LIKE 'smb:%'")
         }
     }
+
+    @DeleteColumn(tableName = "playback", columnName = "audio_track")
+    @DeleteColumn(tableName = "playback", columnName = "text_chosen")
+    @DeleteColumn(tableName = "playback", columnName = "text_track")
+    class RemoveTrackChoices : AutoMigrationSpec
 
     companion object {
         fun create(context: Context): AppDatabase = Room.databaseBuilder<AppDatabase>(context, DATABASE_NAME)
