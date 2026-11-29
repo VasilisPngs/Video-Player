@@ -95,7 +95,7 @@ private class PlayerRenderersFactory(context: Context, private val delay: Subtit
         private set
 
     init {
-        setExtensionRendererMode(EXTENSION_RENDERER_MODE_ON)
+        setExtensionRendererMode(EXTENSION_RENDERER_MODE_PREFER)
         setEnableDecoderFallback(true)
     }
 
