@@ -479,9 +479,9 @@ internal fun <T> OptionDialog(
     title: String,
     options: List<T>,
     current: T,
-    label: @Composable (T) -> String,
     onDismiss: () -> Unit,
-    onSelect: (T) -> Unit
+    onSelect: (T) -> Unit,
+    label: @Composable (T) -> String
 ) {
     val parentInput = LocalInputModeManager.current
     val focus = remember { FocusRequester() }
