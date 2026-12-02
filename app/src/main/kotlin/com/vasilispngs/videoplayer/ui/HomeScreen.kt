@@ -102,9 +102,9 @@ internal fun HomeContent(
 
     ReportDrawnWhen { loaded }
 
-    ListScreen(title = stringResource(R.string.home), focus = focus, onBack = null, scrollableState = listState, barState = barState) { contentPadding, nestedScroll ->
+    ListScreen(title = stringResource(R.string.home), focus = focus, onBack = null, listState = listState, barState = barState) { contentPadding, nestedScroll, reveal ->
         if (empty) {
-            Message(text = stringResource(R.string.usb_empty), contentPadding = contentPadding)
+            EmptyState(symbol = R.drawable.ic_usb, title = stringResource(R.string.usb_empty), contentPadding = contentPadding)
         } else {
             LazyColumn(
                 state = listState,
@@ -126,17 +126,30 @@ internal fun HomeContent(
                             count = progress.size,
                             thumbnails = thumbnails,
                             thumbnailSize = thumbnailSize,
-                            onClick = { onOpen(Screen.Player(item.uri)) }
+                            onClick = { onOpen(Screen.Player(item.uri)) },
+                            modifier = if (index == 0) reveal.modifier else Modifier
                         )
                     }
                 }
                 if (sources > 0) {
                     item(key = "sources", contentType = HEADER) { SectionHeader(text = stringResource(R.string.sources)) }
                     if (!allFiles) {
-                        item(key = "all-files", contentType = ROW) { AllFilesItem(count = sources, onClick = onAllFiles) }
+                        item(key = "all-files", contentType = ROW) {
+                            AllFilesItem(
+                                count = sources,
+                                onClick = onAllFiles,
+                                modifier = if (progress.isEmpty() && onAllFiles != null) reveal.modifier else Modifier
+                            )
+                        }
                     }
                     itemsIndexed(usb, key = { _, volume -> volume.uri.toString() }, contentType = { _, _ -> ROW }) { index, volume ->
-                        VolumeItem(volume = volume, index = warning + index, count = sources, onClick = { onOpen(Screen.Folder(volume.uri.toString(), volume.name)) })
+                        VolumeItem(
+                            volume = volume,
+                            index = warning + index,
+                            count = sources,
+                            onClick = { onOpen(Screen.Folder(volume.uri.toString(), volume.name)) },
+                            modifier = if (progress.isEmpty() && (allFiles || onAllFiles == null) && index == 0) reveal.modifier else Modifier
+                        )
                     }
                 }
             }
@@ -145,11 +158,20 @@ internal fun HomeContent(
 }
 
 @Composable
-private fun ContinueItem(item: Playback, index: Int, count: Int, thumbnails: Thumbnails, thumbnailSize: Size, onClick: () -> Unit) {
+private fun ContinueItem(
+    item: Playback,
+    index: Int,
+    count: Int,
+    thumbnails: Thumbnails,
+    thumbnailSize: Size,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
     val video = remember(item.uri) { item.uri.toUri() }
     SegmentedListItem(
         onClick = onClick,
         shapes = ListItemDefaults.segmentedShapes(index, count),
+        modifier = modifier,
         colors = listItemColors(),
         leadingContent = { Thumbnail(video = video, icon = R.drawable.ic_movie, thumbnails = thumbnails, size = thumbnailSize) },
         supportingContent = if (item.durationMs > item.positionMs) {
@@ -166,7 +188,7 @@ private fun ContinueItem(item: Playback, index: Int, count: Int, thumbnails: Thu
 }
 
 @Composable
-private fun AllFilesItem(count: Int, onClick: (() -> Unit)?) {
+private fun AllFilesItem(count: Int, onClick: (() -> Unit)?, modifier: Modifier = Modifier) {
     val leading = @Composable {
         Icon(painter = painterResource(R.drawable.ic_warning), contentDescription = null, tint = MaterialTheme.colorScheme.error)
     }
@@ -183,6 +205,7 @@ private fun AllFilesItem(count: Int, onClick: (() -> Unit)?) {
         SegmentedListItem(
             onClick = onClick,
             shapes = ListItemDefaults.segmentedShapes(0, count),
+            modifier = modifier,
             colors = listItemColors(),
             leadingContent = leading,
             supportingContent = supporting,
@@ -191,6 +214,7 @@ private fun AllFilesItem(count: Int, onClick: (() -> Unit)?) {
     } else {
         SegmentedListItem(
             shapes = ListItemDefaults.segmentedShapes(0, count),
+            modifier = modifier,
             colors = listItemColors(),
             leadingContent = leading,
             supportingContent = supporting,
@@ -200,10 +224,11 @@ private fun AllFilesItem(count: Int, onClick: (() -> Unit)?) {
 }
 
 @Composable
-private fun VolumeItem(volume: Volume, index: Int, count: Int, onClick: () -> Unit) {
+private fun VolumeItem(volume: Volume, index: Int, count: Int, onClick: () -> Unit, modifier: Modifier = Modifier) {
     SegmentedListItem(
         onClick = onClick,
         shapes = ListItemDefaults.segmentedShapes(index, count),
+        modifier = modifier,
         colors = listItemColors(),
         leadingContent = { Icon(painter = painterResource(R.drawable.ic_usb), contentDescription = null) }
     ) {

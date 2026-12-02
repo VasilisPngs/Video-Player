@@ -84,7 +84,7 @@ internal fun SettingsContent(
 ) {
     var themeDialog by rememberSaveable { mutableStateOf(false) }
 
-    ListScreen(title = stringResource(R.string.settings), focus = focus, onBack = null, scrollableState = listState, barState = barState) { contentPadding, nestedScroll ->
+    ListScreen(title = stringResource(R.string.settings), focus = focus, onBack = null, listState = listState, barState = barState) { contentPadding, nestedScroll, reveal ->
         LazyColumn(
             state = listState,
             modifier = Modifier
@@ -96,12 +96,19 @@ internal fun SettingsContent(
             verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)
         ) {
             if (selfUpdate != SelfUpdate.Idle) {
-                item(key = "app-update", contentType = ROW) { AppUpdateItem(status = selfUpdate, onUpdate = onUpdateApp) }
+                item(key = "app-update", contentType = ROW) { AppUpdateItem(status = selfUpdate, onUpdate = onUpdateApp, modifier = reveal.modifier) }
             }
 
             item(key = "playback", contentType = HEADER) { SectionHeader(text = stringResource(R.string.playback)) }
             item(key = "caption-preferences", contentType = ROW) {
-                ValueItem(R.string.caption_preferences, stringResource(R.string.caption_size_and_style), 0, 1, onCaptionPreferences)
+                ValueItem(
+                    title = R.string.caption_preferences,
+                    value = stringResource(R.string.caption_size_and_style),
+                    index = 0,
+                    count = 1,
+                    onClick = onCaptionPreferences,
+                    modifier = if (selfUpdate == SelfUpdate.Idle) reveal.modifier else Modifier
+                )
             }
 
             item(key = "appearance", contentType = HEADER) { SectionHeader(text = stringResource(R.string.appearance)) }
@@ -127,10 +134,11 @@ internal fun SettingsContent(
 }
 
 @Composable
-private fun ValueItem(@StringRes title: Int, value: String, index: Int, count: Int, onClick: () -> Unit) {
+private fun ValueItem(@StringRes title: Int, value: String, index: Int, count: Int, modifier: Modifier = Modifier, onClick: () -> Unit) {
     SegmentedListItem(
         onClick = onClick,
         shapes = ListItemDefaults.segmentedShapes(index, count),
+        modifier = modifier,
         colors = listItemColors(),
         supportingContent = { Text(text = value) }
     ) {
@@ -139,19 +147,19 @@ private fun ValueItem(@StringRes title: Int, value: String, index: Int, count: I
 }
 
 @Composable
-private fun AppUpdateItem(status: SelfUpdate, onUpdate: () -> Unit) {
+private fun AppUpdateItem(status: SelfUpdate, onUpdate: () -> Unit, modifier: Modifier = Modifier) {
     val shapes = ListItemDefaults.segmentedShapes(0, 1)
     val headline = @Composable { Text(text = stringResource(R.string.self_update_available)) }
     val supporting = @Composable {
         when (status) {
-            is SelfUpdate.Downloading -> Column {
+            is SelfUpdate.Downloading -> Column(verticalArrangement = Arrangement.spacedBy(SmallSpacing)) {
                 Text(
                     text = stringResource(R.string.self_update_downloading, (status.progress * 100).roundToInt()),
                     style = LocalTextStyle.current.copy(fontFeatureSettings = TABULAR_FIGURES)
                 )
                 LinearWavyProgressIndicator(progress = { status.progress }, modifier = Modifier.fillMaxWidth())
             }
-            SelfUpdate.Installing -> Column {
+            SelfUpdate.Installing -> Column(verticalArrangement = Arrangement.spacedBy(SmallSpacing)) {
                 Text(text = stringResource(R.string.self_update_installing))
                 LinearWavyProgressIndicator(modifier = Modifier.fillMaxWidth())
             }
@@ -160,9 +168,9 @@ private fun AppUpdateItem(status: SelfUpdate, onUpdate: () -> Unit) {
         }
     }
     if (status == SelfUpdate.Available || status is SelfUpdate.Failed) {
-        SegmentedListItem(onClick = onUpdate, shapes = shapes, colors = listItemColors(), supportingContent = supporting, content = headline)
+        SegmentedListItem(onClick = onUpdate, shapes = shapes, modifier = modifier, colors = listItemColors(), supportingContent = supporting, content = headline)
     } else {
-        SegmentedListItem(shapes = shapes, colors = listItemColors(), supportingContent = supporting, content = headline)
+        SegmentedListItem(shapes = shapes, modifier = modifier, colors = listItemColors(), supportingContent = supporting, content = headline)
     }
 }
 

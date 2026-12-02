@@ -4,6 +4,7 @@ import android.util.Size
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -106,13 +107,26 @@ internal fun FolderContent(
         )
     }
 
-    ListScreen(title = title, focus = focus, onBack = onBack, scrollableState = listState, snackbarHost = { SnackbarHost(hostState = snackbarHostState) }) { contentPadding, nestedScroll ->
+    ListScreen(title = title, focus = focus, onBack = onBack, listState = listState, snackbarHost = { SnackbarHost(hostState = snackbarHostState) }) { contentPadding, nestedScroll, reveal ->
         when (val current = listing) {
-            Listing.Loading -> Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            Listing.Loading -> Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(contentPadding),
+                contentAlignment = Alignment.Center
+            ) {
                 LoadingIndicator()
             }
-            is Listing.Failed -> Message(text = stringResource(R.string.folder_failed).withCode(current.code), contentPadding = contentPadding)
-            is Listing.Loaded if current.entries.isEmpty() -> Message(text = stringResource(R.string.folder_empty), contentPadding = contentPadding)
+            is Listing.Failed -> EmptyState(
+                symbol = R.drawable.ic_warning,
+                title = stringResource(R.string.folder_failed).withCode(current.code),
+                contentPadding = contentPadding
+            )
+            is Listing.Loaded if current.entries.isEmpty() -> EmptyState(
+                symbol = R.drawable.ic_folder,
+                title = stringResource(R.string.folder_empty),
+                contentPadding = contentPadding
+            )
             is Listing.Loaded -> LazyColumn(
                 state = listState,
                 modifier = Modifier
@@ -144,11 +158,13 @@ internal fun FolderContent(
                         } else {
                             { deleting = entry.uri.toString() }
                         },
-                        modifier = Modifier.animateItem(
-                            fadeInSpec = motion.defaultEffectsSpec(),
-                            placementSpec = motion.defaultSpatialSpec(),
-                            fadeOutSpec = motion.defaultEffectsSpec()
-                        )
+                        modifier = Modifier
+                            .animateItem(
+                                fadeInSpec = motion.defaultEffectsSpec(),
+                                placementSpec = motion.defaultSpatialSpec(),
+                                fadeOutSpec = motion.defaultEffectsSpec()
+                            )
+                            .then(if (index == 0) reveal.modifier else Modifier)
                     )
                 }
             }

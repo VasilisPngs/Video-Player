@@ -18,13 +18,22 @@ import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.add
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.FloatingToolbarDefaults
 import androidx.compose.material3.HorizontalFloatingToolbar
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButtonDefaults
@@ -56,14 +65,16 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.keepScreenOn
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalWindow
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.common.C
@@ -101,6 +112,15 @@ fun PlayerScreen(viewModel: PlayerViewModel, onExit: () -> Unit, onNext: (Uri) -
     var frameRateNotice by remember { mutableStateOf<CompletableDeferred<Unit>?>(null) }
     val failure by viewModel.failure.collectAsStateWithLifecycle()
 
+    DisposableEffect(window) {
+        val controller = window?.let { WindowCompat.getInsetsController(it, it.decorView) }
+        controller?.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        controller?.hide(WindowInsetsCompat.Type.systemBars())
+        onDispose {
+            controller?.show(WindowInsetsCompat.Type.systemBars())
+        }
+    }
+
     LifecycleStartEffect(viewModel) {
         val exo = buildPlayer(context, viewModel.delay)
         val session = MediaSession.Builder(context, exo).setId(viewModel.uri.toString()).build()
@@ -118,11 +138,26 @@ fun PlayerScreen(viewModel: PlayerViewModel, onExit: () -> Unit, onNext: (Uri) -
     }
 
     VideoPlayerTheme(darkTheme = true) {
+        val insets = overlayInsets()
         Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.scrim) {
             player?.let { PlayerContent(player = it, viewModel = viewModel, frameRateNotice = frameRateNotice, onExit = onExit, onNext = onNext) }
-            failure?.let { CenteredMessage(text = stringResource(R.string.playback_failed).withCode(it)) }
+            failure?.let {
+                EmptyState(
+                    symbol = R.drawable.ic_warning,
+                    title = stringResource(R.string.playback_failed).withCode(it),
+                    contentPadding = insets.asPaddingValues()
+                )
+            }
         }
     }
+}
+
+@Composable
+private fun overlayInsets(): WindowInsets = if (isTelevision()) {
+    tvOverscan()
+} else {
+    val offset = FloatingToolbarDefaults.ScreenOffset
+    WindowInsets.safeDrawing.add(WindowInsets(offset, offset, offset, offset))
 }
 
 @Composable
@@ -144,7 +179,11 @@ internal fun PlayerContent(
     var playing by remember { mutableStateOf(player.isPlaying) }
     var subtitles by remember { mutableStateOf(player.currentTracks.isTypeSelected(C.TRACK_TYPE_TEXT)) }
     val density = LocalDensity.current
-    val margin = with(density) { IntOffset(TvOverscanHorizontal.roundToPx(), TvOverscanVertical.roundToPx()) }
+    val layoutDirection = LocalLayoutDirection.current
+    val insets = overlayInsets()
+    val overlayPadding = insets.asPaddingValues()
+    val syncMarginTop = with(density) { overlayPadding.calculateTopPadding().roundToPx() }
+    val syncMarginEnd = with(density) { overlayPadding.calculateEndPadding(layoutDirection).roundToPx() }
     val minimumSize = with(density) { LocalMinimumInteractiveComponentSize.current.roundToPx() }
     val syncLabel = stringResource(R.string.subtitle_sync)
     val sync = remember(context) {
@@ -183,12 +222,22 @@ internal fun PlayerContent(
             addView(
                 sync,
                 FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.END)
-                    .apply { setMargins(margin.x, margin.y, margin.x, margin.y) }
             )
             sync.setOnClickListener {
                 hideController()
                 syncing = true
             }
+        }
+    }
+
+    SideEffect(syncMarginTop, syncMarginEnd) {
+        val params = sync.layoutParams as FrameLayout.LayoutParams
+        if (params.topMargin != syncMarginTop || params.marginEnd != syncMarginEnd) {
+            params.topMargin = syncMarginTop
+            params.bottomMargin = syncMarginTop
+            params.marginStart = syncMarginEnd
+            params.marginEnd = syncMarginEnd
+            sync.layoutParams = params
         }
     }
 
@@ -261,7 +310,7 @@ internal fun PlayerContent(
                 onShift = viewModel::shiftSubtitles,
                 modifier = Modifier
                     .align(Alignment.TopCenter)
-                    .padding(top = TvOverscanVertical)
+                    .windowInsetsPadding(insets.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
             )
         }
         next?.let { upcoming ->
@@ -274,10 +323,17 @@ internal fun PlayerContent(
                 },
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
-                    .padding(horizontal = TvOverscanHorizontal, vertical = TvOverscanVertical)
+                    .windowInsetsPadding(insets.only(WindowInsetsSides.Bottom + WindowInsetsSides.End))
             )
         }
-        frameRateNotice?.let { notice -> FrameRateNotice(onPlay = { notice.complete(Unit) }, modifier = Modifier.align(Alignment.Center)) }
+        frameRateNotice?.let { notice ->
+            FrameRateNotice(
+                onPlay = { notice.complete(Unit) },
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .windowInsetsPadding(insets)
+            )
+        }
     }
 }
 
@@ -286,7 +342,7 @@ internal fun PlayerContent(
 private fun ControlButton(@DrawableRes icon: Int, @StringRes label: Int, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val description = stringResource(label)
     TooltipBox(
-        positionProvider = TooltipDefaults.rememberTooltipPositionProvider(TooltipAnchorPosition.Above),
+        positionProvider = TooltipDefaults.rememberTooltipPositionProvider(TooltipAnchorPosition.Below),
         tooltip = { PlainTooltip { Text(text = description) } },
         state = rememberTooltipState()
     ) {
@@ -307,7 +363,10 @@ private fun SubtitleSync(delayMs: Long, onShift: (later: Boolean) -> Unit, modif
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Text(text = stringResource(R.string.subtitle_sync), style = MaterialTheme.typography.labelLarge)
-            Text(text = stringResource(R.string.subtitle_sync_value, delayMs / 1000f), style = MaterialTheme.typography.titleMedium)
+            Text(
+                text = stringResource(R.string.subtitle_sync_value, delayMs / 1000f),
+                style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = TABULAR_FIGURES)
+            )
         }
         ControlButton(
             icon = R.drawable.ic_add,
@@ -358,12 +417,5 @@ private fun FrameRateNotice(onPlay: () -> Unit, modifier: Modifier = Modifier) {
                 Text(text = stringResource(R.string.play))
             }
         }
-    }
-}
-
-@Composable
-private fun CenteredMessage(text: String) {
-    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        Text(text = text, style = MaterialTheme.typography.bodyLarge, textAlign = TextAlign.Center)
     }
 }

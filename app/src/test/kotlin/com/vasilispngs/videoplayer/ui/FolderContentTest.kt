@@ -8,16 +8,25 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.LocalInputModeManager
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.hasProgressBarRangeInfo
+import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.requestFocus
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
 import androidx.test.platform.app.InstrumentationRegistry
 import com.vasilispngs.videoplayer.R
 import com.vasilispngs.videoplayer.data.Entry
@@ -103,6 +112,46 @@ class FolderContentTest {
         compose.onNodeWithText(string(R.string.error_with_code, string(R.string.delete_failed), "AccessDeniedException")).assertIsDisplayed()
         compose.mainClock.advanceTimeBy(SNACKBAR_MS)
         compose.runOnIdle { assertEquals(1, failuresShown) }
+    }
+
+    @Test
+    fun `scrolls a focused entry out from under the top app bar`() {
+        show(List(12) { video("Episode $it.mkv") }, keyboard = true)
+        val contentTop = compose.onNodeWithText("Episode 0.mkv").getBoundsInRoot().top
+        val item = compose.onNodeWithText("Episode 2.mkv")
+        val hidden = item.getBoundsInRoot().let { it.top - contentTop + (it.bottom - it.top) / 2 }
+        compose.onNode(hasScrollAction()).performSemanticsAction(SemanticsActions.ScrollBy) {
+            val _ = it(0f, with(Density(context)) { hidden.toPx() })
+        }
+
+        item.requestFocus()
+
+        assertEquals(contentTop, item.getBoundsInRoot().top)
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h891dp")
+    fun `centers the loading indicator below the top app bar`() {
+        compose.setContent {
+            VideoPlayerTheme {
+                FolderContent(
+                    title = "SanDisk",
+                    listing = Listing.Loading,
+                    deleteFailure = null,
+                    thumbnails = thumbnails,
+                    onOpen = {},
+                    onDelete = {},
+                    onDeleteFailureShown = {},
+                    onBack = {}
+                )
+            }
+        }
+
+        val indicator = compose.onNode(hasProgressBarRangeInfo(ProgressBarRangeInfo.Indeterminate)).getBoundsInRoot()
+        val height = compose.onRoot().getBoundsInRoot().bottom
+        val center = (indicator.top + indicator.bottom) / 2
+        val expected = (64.dp + (height - 16.dp)) / 2
+        assertEquals(expected.value, center.value, 1f)
     }
 
     private fun releaseHeldKeyInDialog() {

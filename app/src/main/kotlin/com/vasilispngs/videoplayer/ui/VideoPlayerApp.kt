@@ -11,9 +11,9 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.gestures.ScrollableState
+import androidx.compose.foundation.gestures.BringIntoViewSpec
+import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -28,10 +28,12 @@ import androidx.compose.foundation.layout.exclude
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.onConsumedWindowInsetsChanged
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -70,6 +72,7 @@ import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteType
 import androidx.compose.material3.rememberTooltipState
 import androidx.compose.material3.rememberTopAppBarState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
@@ -83,6 +86,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusEvent
 import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.platform.LocalContext
@@ -99,6 +103,8 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.coerceAtLeast
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
@@ -123,15 +129,17 @@ import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.serializer
 
-internal val CompactMargin = 16.dp
+private val CompactMargin = 16.dp
 internal val ContentMargin = 16.dp
 private val WideMargin = 24.dp
 private val MaxListWidth = WindowSizeClass.WIDTH_DP_MEDIUM_LOWER_BOUND.dp
 internal val SmallSpacing = 8.dp
 private val HeaderSpacing = 20.dp
 private val OptionHeight = 56.dp
-internal val TvOverscanHorizontal = 48.dp
-internal val TvOverscanVertical = 27.dp
+private val EmptyPadding = 48.dp
+private val EmptyIconSize = 48.dp
+private val TvOverscanHorizontal = 48.dp
+private val TvOverscanVertical = 27.dp
 private const val PREDICTIVE_BACK_EXIT_SCALE = 0.9f
 private const val PREDICTIVE_BACK_ENTER_SCALE = 1.1f
 private const val PREDICTIVE_BACK_FADE_THRESHOLD = 0.35f
@@ -358,10 +366,10 @@ internal fun ListScreen(
     title: String,
     focus: FocusRequester,
     onBack: (() -> Unit)?,
-    scrollableState: ScrollableState,
+    listState: LazyListState,
     barState: TopAppBarState = rememberTopAppBarState(),
     snackbarHost: @Composable () -> Unit = {},
-    content: @Composable (contentPadding: PaddingValues, nestedScroll: NestedScrollConnection) -> Unit
+    content: @Composable (contentPadding: PaddingValues, nestedScroll: NestedScrollConnection, reveal: TopReveal) -> Unit
 ) {
     val windowInfo = currentWindowAdaptiveInfoV2()
     val margin = if (windowInfo.windowSizeClass.isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_MEDIUM_LOWER_BOUND)) {
@@ -370,7 +378,8 @@ internal fun ListScreen(
         CompactMargin
     }
     val overscan = tvOverscan()
-    val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior(scrollableState = scrollableState, state = barState)
+    val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior(scrollableState = listState, state = barState)
+    val reveal = rememberTopReveal(listState, barState)
     val contentInsets = ScaffoldDefaults.contentWindowInsets.add(overscan.only(WindowInsetsSides.Bottom + WindowInsetsSides.End))
     var consumedInsets by remember { mutableStateOf(WindowInsets(0)) }
     BoxWithConstraints(modifier = Modifier.onConsumedWindowInsetsChanged { consumedInsets = it }) {
@@ -381,7 +390,7 @@ internal fun ListScreen(
         Scaffold(
             topBar = {
                 TopAppBar(
-                    title = { Text(text = title) },
+                    title = { Text(text = title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                     navigationIcon = {
                         if (onBack != null) {
                             BarAction(
@@ -392,7 +401,7 @@ internal fun ListScreen(
                             )
                         }
                     },
-                    windowInsets = TopAppBarDefaults.windowInsets.add(overscan.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)),
+                    windowInsets = TopAppBarDefaults.windowInsets.add(overscan.only(WindowInsetsSides.Top + WindowInsetsSides.End)),
                     contentPadding = PaddingValues(horizontal = sideMargin - CompactMargin),
                     scrollBehavior = scrollBehavior
                 )
@@ -400,28 +409,35 @@ internal fun ListScreen(
             snackbarHost = snackbarHost,
             contentWindowInsets = contentInsets
         ) { padding ->
-            content(
-                PaddingValues(
-                    start = padding.calculateStartPadding(layoutDirection) + sideMargin,
-                    top = padding.calculateTopPadding(),
-                    end = padding.calculateEndPadding(layoutDirection) + sideMargin,
-                    bottom = padding.calculateBottomPadding() + margin
-                ),
-                scrollBehavior.nestedScrollConnection
+            val density = LocalDensity.current
+            val contentPadding = PaddingValues(
+                start = padding.calculateStartPadding(layoutDirection) + sideMargin,
+                top = padding.calculateTopPadding(),
+                end = padding.calculateEndPadding(layoutDirection) + sideMargin,
+                bottom = padding.calculateBottomPadding() + margin
             )
+            val platformScroll = LocalBringIntoViewSpec.current
+            val focusScroll = remember(platformScroll, density) { FocusScroll(platformScroll, density) }
+            SideEffect { focusScroll.padding = contentPadding }
+
+            CompositionLocalProvider(LocalBringIntoViewSpec provides focusScroll) {
+                content(contentPadding, scrollBehavior.nestedScrollConnection, reveal)
+            }
         }
     }
 }
 
 @Composable
-private fun tvOverscan(): WindowInsets {
+internal fun isTelevision(): Boolean {
     val context = LocalContext.current
-    val television = remember(context) { context.packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK) }
-    return if (television) {
-        WindowInsets(TvOverscanHorizontal, TvOverscanVertical, TvOverscanHorizontal, TvOverscanVertical)
-    } else {
-        WindowInsets(0)
-    }
+    return remember(context) { context.packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK) }
+}
+
+@Composable
+internal fun tvOverscan(): WindowInsets = if (isTelevision()) {
+    WindowInsets(TvOverscanHorizontal, TvOverscanVertical, TvOverscanHorizontal, TvOverscanVertical)
+} else {
+    WindowInsets(0)
 }
 
 @Composable
@@ -453,14 +469,42 @@ internal fun BarAction(
 }
 
 @Composable
-internal fun Message(text: String, contentPadding: PaddingValues) {
-    Box(
+internal fun EmptyState(@DrawableRes symbol: Int, title: String, contentPadding: PaddingValues, message: String? = null) {
+    BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
-            .padding(contentPadding),
-        contentAlignment = Alignment.Center
+            .padding(contentPadding)
     ) {
-        Text(text = text, style = MaterialTheme.typography.bodyLarge, textAlign = TextAlign.Center)
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .heightIn(min = maxHeight)
+                .padding(horizontal = ContentMargin, vertical = EmptyPadding),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(SmallSpacing, Alignment.CenterVertically)
+        ) {
+            Icon(
+                painter = painterResource(symbol),
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(EmptyIconSize)
+            )
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleLarge,
+                color = MaterialTheme.colorScheme.onSurface,
+                textAlign = TextAlign.Center
+            )
+            if (message != null) {
+                Text(
+                    text = message,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center
+                )
+            }
+        }
     }
 }
 
@@ -559,9 +603,31 @@ private fun predictiveBackTransition() =
     (fadeIn(tween(easing = PredictiveBackEnterFade)) + scaleIn(tween(easing = PredictiveBackEasing), PREDICTIVE_BACK_ENTER_SCALE))
         .togetherWith(fadeOut(tween(easing = PredictiveBackExitFade)) + scaleOut(tween(easing = PredictiveBackEasing), PREDICTIVE_BACK_EXIT_SCALE))
 
+internal class TopReveal(scope: CoroutineScope, listState: LazyListState, barState: TopAppBarState) {
+    val modifier = Modifier.onFocusEvent { state ->
+        if (state.hasFocus) scope.reveal(listState, barState)
+    }
+}
+
+@Composable
+private fun rememberTopReveal(listState: LazyListState, barState: TopAppBarState): TopReveal {
+    val scope = rememberCoroutineScope()
+    return remember(listState, barState, scope) { TopReveal(scope, listState, barState) }
+}
+
 private fun CoroutineScope.reveal(listState: LazyListState, barState: TopAppBarState) {
     launch {
         listState.animateScrollToItem(0)
         barState.contentOffset = 0f
+    }
+}
+
+private class FocusScroll(private val platform: BringIntoViewSpec, private val density: Density) : BringIntoViewSpec {
+    var padding = PaddingValues()
+
+    override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float {
+        val top = with(density) { padding.calculateTopPadding().toPx() }
+        val bottom = with(density) { padding.calculateBottomPadding().toPx() }
+        return platform.calculateScrollDistance(offset - top, size, containerSize - top - bottom)
     }
 }
