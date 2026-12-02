@@ -28,11 +28,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusRestorer
+import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.vasilispngs.videoplayer.R
@@ -201,12 +204,19 @@ private fun EntryItem(
 
 @Composable
 private fun DeleteDialog(message: String, onDismiss: () -> Unit, onDelete: () -> Unit) {
-    val focus = rememberInitialFocus()
+    val parentInput = LocalInputModeManager.current
+    val focus = remember { FocusRequester() }
     AlertDialog(
         onDismissRequest = onDismiss,
         confirmButton = {
+            val dialogInput = LocalInputModeManager.current
             TextButton(onClick = onDelete, shapes = ButtonDefaults.shapes()) {
                 Text(text = stringResource(R.string.delete))
+            }
+            LaunchedEffect(Unit) {
+                if (parentInput.inputMode == InputMode.Keyboard || dialogInput.inputMode == InputMode.Keyboard) {
+                    focus.requestFocus()
+                }
             }
         },
         modifier = Modifier.onPreviewKeyEvent { it.nativeKeyEvent.repeatCount > 0 },
