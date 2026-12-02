@@ -1,24 +1,34 @@
 package com.vasilispngs.videoplayer.ui
 
+import android.view.View
+import android.view.WindowManager
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.InputModeManager
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogWindowProvider
 import com.vasilispngs.videoplayer.ui.theme.VideoPlayerTheme
 import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowWindowManagerGlobal
 import org.robolectric.util.ReflectionHelpers
@@ -101,6 +111,30 @@ class OptionDialogTest {
         }
 
         compose.onNode(isFocused()).assertIsDisplayed()
+    }
+
+    @Test
+    fun blursAndDimsBehindDialogsThroughTheDialogProperties() {
+        val context = RuntimeEnvironment.getApplication()
+        compose.setContent {
+            VideoPlayerTheme {
+                OptionDialog(
+                    title = "Theme",
+                    options = listOf("Light", "Dark"),
+                    current = "Light",
+                    label = { it },
+                    onDismiss = {},
+                    onSelect = {}
+                )
+            }
+        }
+
+        val dialog = compose.onNode(isDialog()).fetchSemanticsNode().root as View
+        val attributes = (dialog.parent as DialogWindowProvider).window.attributes
+        val blur = context.getSystemService(WindowManager::class.java).isCrossWindowBlurEnabled
+        assertTrue(attributes.flags and WindowManager.LayoutParams.FLAG_BLUR_BEHIND != 0)
+        assertEquals(with(Density(context)) { 15.dp.roundToPx() }, attributes.blurBehindRadius)
+        assertEquals(if (blur) 0.2f else Color.Black.copy(alpha = 0.32f).alpha, attributes.dimAmount, 0f)
     }
 
     private fun setTouchMode(inTouchMode: Boolean) {

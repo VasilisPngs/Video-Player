@@ -22,11 +22,20 @@ private const val NEAR_MISMATCH = 0.002f
 private val SWITCH_TIMEOUT = 5.seconds
 private val SWITCH_SETTLE = 2.seconds
 
-fun Display.modeFor(frameRate: Float): Display.Mode? {
-    val current = mode
-    val candidates = supportedModes.filter { it.physicalWidth == current.physicalWidth && it.physicalHeight == current.physicalHeight }
-    val refreshRate = refreshRateFor(current.refreshRate, candidates.map(Display.Mode::getRefreshRate), frameRate) ?: return null
-    return candidates.first { it.refreshRate == refreshRate }
+internal data class RefreshRateSwitch(val rate: Float, val seamless: Boolean)
+
+internal fun refreshRateSwitchFor(
+    current: Float,
+    available: List<Float>,
+    seamless: FloatArray,
+    frameRate: Float,
+    preference: Int
+): RefreshRateSwitch? {
+    if (preference == DisplayManager.MATCH_CONTENT_FRAMERATE_NEVER) return null
+    val seamlessRates = available.filter { rate -> rate == current || seamless.any { it == rate } }
+    refreshRateFor(current, seamlessRates, frameRate)?.let { return RefreshRateSwitch(it, seamless = true) }
+    if (preference != DisplayManager.MATCH_CONTENT_FRAMERATE_ALWAYS) return null
+    return refreshRateFor(current, available, frameRate)?.let { RefreshRateSwitch(it, seamless = false) }
 }
 
 internal fun refreshRateFor(current: Float, available: List<Float>, frameRate: Float): Float? {
@@ -47,8 +56,17 @@ private fun mismatch(refreshRate: Float, frameRate: Float): Float {
 
 suspend fun Window.matchFrameRate(displayManager: DisplayManager, frameRate: Float, onNotice: (CompletableDeferred<Unit>?) -> Unit) {
     val display = decorView.display ?: return
-    val target = display.modeFor(frameRate) ?: return
-    if (display.mode.alternativeRefreshRates.any { it == target.refreshRate }) {
+    val current = display.mode
+    val candidates = display.supportedModes.filter { it.physicalWidth == current.physicalWidth && it.physicalHeight == current.physicalHeight }
+    val plan = refreshRateSwitchFor(
+        current = current.refreshRate,
+        available = candidates.map(Display.Mode::getRefreshRate),
+        seamless = current.alternativeRefreshRates,
+        frameRate = frameRate,
+        preference = displayManager.matchContentFrameRateUserPreference
+    ) ?: return
+    val target = candidates.first { it.refreshRate == plan.rate }
+    if (plan.seamless) {
         switchTo(displayManager, display, target)
     } else {
         switchWithNotice(onNotice) { switchTo(displayManager, display, target) }

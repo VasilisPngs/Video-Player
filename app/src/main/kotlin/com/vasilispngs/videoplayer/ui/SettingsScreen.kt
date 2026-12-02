@@ -84,7 +84,7 @@ internal fun SettingsContent(
 ) {
     var themeDialog by rememberSaveable { mutableStateOf(false) }
 
-    ListScreen(title = stringResource(R.string.settings), focus = focus, onBack = null, barState = barState) { contentPadding, nestedScroll ->
+    ListScreen(title = stringResource(R.string.settings), focus = focus, onBack = null, scrollableState = listState, barState = barState) { contentPadding, nestedScroll ->
         LazyColumn(
             state = listState,
             modifier = Modifier

@@ -103,7 +103,7 @@ internal fun FolderContent(
         )
     }
 
-    ListScreen(title = title, focus = focus, onBack = onBack, snackbarHost = { SnackbarHost(hostState = snackbarHostState) }) { contentPadding, nestedScroll ->
+    ListScreen(title = title, focus = focus, onBack = onBack, scrollableState = listState, snackbarHost = { SnackbarHost(hostState = snackbarHostState) }) { contentPadding, nestedScroll ->
         when (val current = listing) {
             Listing.Loading -> Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 LoadingIndicator()

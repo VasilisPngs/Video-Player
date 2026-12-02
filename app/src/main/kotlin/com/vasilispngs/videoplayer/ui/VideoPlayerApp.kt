@@ -11,6 +11,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.gestures.ScrollableState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -139,7 +140,7 @@ private val PredictiveBackExitFade = Easing { (PredictiveBackEasing.transform(it
 private val PredictiveBackEnterFade = Easing {
     ((PredictiveBackEasing.transform(it) - PREDICTIVE_BACK_FADE_THRESHOLD) / (1f - PREDICTIVE_BACK_FADE_THRESHOLD)).coerceAtLeast(0f)
 }
-private val DialogBlurRadius = 10.dp
+private val DialogBlurRadius = 15.dp
 private const val BLURRED_SCRIM_ALPHA = 0.2f
 internal const val TABULAR_FIGURES = "tnum"
 
@@ -357,6 +358,7 @@ internal fun ListScreen(
     title: String,
     focus: FocusRequester,
     onBack: (() -> Unit)?,
+    scrollableState: ScrollableState,
     barState: TopAppBarState = rememberTopAppBarState(),
     snackbarHost: @Composable () -> Unit = {},
     content: @Composable (contentPadding: PaddingValues, nestedScroll: NestedScrollConnection) -> Unit
@@ -368,7 +370,7 @@ internal fun ListScreen(
         CompactMargin
     }
     val overscan = tvOverscan()
-    val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior(barState)
+    val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior(scrollableState = scrollableState, state = barState)
     val contentInsets = ScaffoldDefaults.contentWindowInsets.add(overscan.only(WindowInsetsSides.Bottom + WindowInsetsSides.End))
     var consumedInsets by remember { mutableStateOf(WindowInsets(0)) }
     BoxWithConstraints(modifier = Modifier.onConsumedWindowInsetsChanged { consumedInsets = it }) {

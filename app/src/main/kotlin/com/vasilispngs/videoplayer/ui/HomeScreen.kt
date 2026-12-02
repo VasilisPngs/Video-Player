@@ -102,7 +102,7 @@ internal fun HomeContent(
 
     ReportDrawnWhen { loaded }
 
-    ListScreen(title = stringResource(R.string.home), focus = focus, onBack = null, barState = barState) { contentPadding, nestedScroll ->
+    ListScreen(title = stringResource(R.string.home), focus = focus, onBack = null, scrollableState = listState, barState = barState) { contentPadding, nestedScroll ->
         if (empty) {
             Message(text = stringResource(R.string.usb_empty), contentPadding = contentPadding)
         } else {

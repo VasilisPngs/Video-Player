@@ -1,5 +1,6 @@
 package com.vasilispngs.videoplayer.player
 
+import android.hardware.display.DisplayManager
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.currentTime
 import kotlinx.coroutines.test.runTest
@@ -38,6 +39,66 @@ class DisplayModesTest {
     fun `stays put when no refresh rate fits or the frame rate is unknown`() {
         assertNull(refreshRateFor(60f, listOf(60f), 24f))
         assertNull(refreshRateFor(60f, TELEVISION, -1f))
+    }
+
+    @Test
+    fun `does not switch when the system disables matching content frame rate`() {
+        assertNull(
+            refreshRateSwitchFor(
+                current = 60f,
+                available = TELEVISION,
+                seamless = floatArrayOf(23.976f, 24f),
+                frameRate = 23.976f,
+                preference = DisplayManager.MATCH_CONTENT_FRAMERATE_NEVER
+            )
+        )
+    }
+
+    @Test
+    fun `switches only seamlessly when the system allows seamless changes only`() {
+        assertNull(
+            refreshRateSwitchFor(
+                current = 60f,
+                available = TELEVISION,
+                seamless = floatArrayOf(59.94f),
+                frameRate = 23.976f,
+                preference = DisplayManager.MATCH_CONTENT_FRAMERATE_SEAMLESSS_ONLY
+            )
+        )
+        assertEquals(
+            RefreshRateSwitch(23.976f, seamless = true),
+            refreshRateSwitchFor(
+                current = 60f,
+                available = TELEVISION,
+                seamless = floatArrayOf(23.976f),
+                frameRate = 23.976f,
+                preference = DisplayManager.MATCH_CONTENT_FRAMERATE_SEAMLESSS_ONLY
+            )
+        )
+    }
+
+    @Test
+    fun `allows a non-seamless switch only when the system preference is always and prefers a seamless match`() {
+        assertEquals(
+            RefreshRateSwitch(23.976f, seamless = false),
+            refreshRateSwitchFor(
+                current = 60f,
+                available = TELEVISION,
+                seamless = floatArrayOf(59.94f),
+                frameRate = 23.976f,
+                preference = DisplayManager.MATCH_CONTENT_FRAMERATE_ALWAYS
+            )
+        )
+        assertEquals(
+            RefreshRateSwitch(48f, seamless = true),
+            refreshRateSwitchFor(
+                current = 60f,
+                available = listOf(60f, 48f, 24f),
+                seamless = floatArrayOf(48f),
+                frameRate = 24f,
+                preference = DisplayManager.MATCH_CONTENT_FRAMERATE_ALWAYS
+            )
+        )
     }
 
     @Test
