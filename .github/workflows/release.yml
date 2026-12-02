@@ -20,7 +20,7 @@ concurrency:
 env:
   FFMPEG_BRANCH: release/6.0
   FFMPEG_DECODERS: truehd dca
-  NDK_VERSION: 30.0.16248370
+  NDK_VERSION: 31.0.16996043
   CMAKE_VERSION: 4.1.2
   MEDIA3_JAVA_VERSION: 26
   MIN_SDK: 34
@@ -70,7 +70,7 @@ jobs:
           MEDIA3_JAVA_HOME: ${{ steps.media3-jdk.outputs.path }}
         run: |
           curl -fsSL https://dl.google.com/android/cli/latest/linux_x86_64/install.sh | bash > /dev/null
-          "$HOME/.local/bin/android" sdk install --no-metrics --sdk="$ANDROID_HOME" "ndk/$NDK_VERSION" "cmake/$CMAKE_VERSION" > /dev/null
+          "$HOME/.local/bin/android" sdk install --no-metrics --beta --sdk="$ANDROID_HOME" "ndk/$NDK_VERSION" "cmake/$CMAKE_VERSION" > /dev/null
           .github/scripts/build-ffmpeg.sh
 
       - name: Save FFmpeg audio decoders

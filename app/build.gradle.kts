@@ -123,7 +123,6 @@ dependencies {
     implementation(libs.kotlinx.serialization.core)
     implementation(libs.chardet4j)
     ksp(libs.androidx.room3.compiler)
-    androidLintTool(platform(libs.asm.bom))
     baselineProfile(project(":baselineprofile"))
     debugImplementation(libs.androidx.compose.ui.test.manifest)
     testImplementation(platform(libs.androidx.compose.bom))
