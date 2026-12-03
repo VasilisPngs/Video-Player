@@ -76,6 +76,19 @@ class ExternalSubtitlesTest {
         assertEquals(listOf("Movie.el.srt"), subtitles.map(Entry::name))
     }
 
+    @Test
+    fun `keeps loading subtitles when a subtitle file disappears before probing`() = runTest {
+        write("Movie.mkv", "")
+        write("Movie.srt", GREEK_TEXT)
+        val siblings = library.list(Uri.fromFile(folder.root))
+        folder.root.resolve("Movie.srt").delete()
+
+        val subtitles = library.externalSubtitles("Movie.mkv", siblings)
+
+        assertEquals(1, subtitles.size)
+        assertEquals(null, subtitles.single().language)
+    }
+
     private fun write(name: String, text: String, charset: Charset = Charsets.UTF_8) {
         folder.newFile(name).writeBytes(text.toByteArray(charset))
     }

@@ -33,6 +33,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.IntOffset
 import androidx.core.net.toUri
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
@@ -99,6 +100,9 @@ internal fun HomeContent(
     val empty = loaded && progress.isEmpty() && sources == 0
     rememberInitialFocus(loaded && !empty && focusOnOpen, focus)
     val thumbnailSize = rememberThumbnailSize()
+    val motion = MaterialTheme.motionScheme
+    val fade = motion.defaultEffectsSpec<Float>()
+    val placement = motion.defaultSpatialSpec<IntOffset>()
 
     ReportDrawnWhen { loaded }
 
@@ -118,7 +122,9 @@ internal fun HomeContent(
             ) {
                 if (!loaded) return@LazyColumn
                 if (progress.isNotEmpty()) {
-                    item(key = "continue", contentType = HEADER) { SectionHeader(text = stringResource(R.string.continue_watching)) }
+                    item(key = "continue", contentType = HEADER) {
+                        SectionHeader(text = stringResource(R.string.continue_watching), modifier = Modifier.animateItem(fade, placement, fade))
+                    }
                     itemsIndexed(progress, key = { _, item -> "${item.uri}#${item.size}" }, contentType = { _, _ -> ROW }) { index, item ->
                         ContinueItem(
                             item = item,
@@ -127,18 +133,20 @@ internal fun HomeContent(
                             thumbnails = thumbnails,
                             thumbnailSize = thumbnailSize,
                             onClick = { onOpen(Screen.Player(item.uri)) },
-                            modifier = if (index == 0) reveal.modifier else Modifier
+                            modifier = (if (index == 0) reveal.modifier else Modifier).animateItem(fade, placement, fade)
                         )
                     }
                 }
                 if (sources > 0) {
-                    item(key = "sources", contentType = HEADER) { SectionHeader(text = stringResource(R.string.sources)) }
+                    item(key = "sources", contentType = HEADER) {
+                        SectionHeader(text = stringResource(R.string.sources), modifier = Modifier.animateItem(fade, placement, fade))
+                    }
                     if (!allFiles) {
                         item(key = "all-files", contentType = ROW) {
                             AllFilesItem(
                                 count = sources,
                                 onClick = onAllFiles,
-                                modifier = if (progress.isEmpty() && onAllFiles != null) reveal.modifier else Modifier
+                                modifier = (if (progress.isEmpty() && onAllFiles != null) reveal.modifier else Modifier).animateItem(fade, placement, fade)
                             )
                         }
                     }
@@ -148,7 +156,7 @@ internal fun HomeContent(
                             index = warning + index,
                             count = sources,
                             onClick = { onOpen(Screen.Folder(volume.uri.toString(), volume.name)) },
-                            modifier = if (progress.isEmpty() && (allFiles || onAllFiles == null) && index == 0) reveal.modifier else Modifier
+                            modifier = (if (progress.isEmpty() && (allFiles || onAllFiles == null) && index == 0) reveal.modifier else Modifier).animateItem(fade, placement, fade)
                         )
                     }
                 }

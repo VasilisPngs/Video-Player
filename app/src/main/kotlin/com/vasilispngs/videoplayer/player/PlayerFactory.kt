@@ -137,6 +137,7 @@ internal class DelayedTextRenderer(
     private var originalStream: SampleStream? = null
     private var rewindStream: RewindableSampleStream? = null
     private var timeline: Timeline = Timeline.EMPTY
+    private val period = Timeline.Period()
     private var periodId: MediaSource.MediaPeriodId? = null
     private var streamOffsetUs: Long = 0
     private var appliedDelayUs: Long = 0
@@ -258,7 +259,7 @@ internal class DelayedTextRenderer(
     private fun updateFinalStreamEnd() {
         val id = periodId
         val durationUs = if (!timeline.isEmpty && id != null && timeline.getIndexOfPeriod(id.periodUid) != C.INDEX_UNSET) {
-            timeline.getPeriodByUid(id.periodUid, Timeline.Period()).durationUs
+            timeline.getPeriodByUid(id.periodUid, period).durationUs
         } else {
             C.TIME_UNSET
         }

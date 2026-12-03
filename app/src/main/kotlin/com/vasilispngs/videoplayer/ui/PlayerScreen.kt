@@ -71,6 +71,7 @@ import androidx.compose.ui.platform.LocalWindow
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -393,7 +394,7 @@ private fun NextVideo(name: String, onPlay: () -> Unit, modifier: Modifier = Mod
     Card(modifier = modifier) {
         Column(modifier = Modifier.padding(ContentMargin), verticalArrangement = Arrangement.spacedBy(SmallSpacing)) {
             Text(text = stringResource(R.string.next_video), style = MaterialTheme.typography.labelLarge)
-            Text(text = name, style = MaterialTheme.typography.titleMedium)
+            Text(text = name, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Text(
                 text = pluralStringResource(R.plurals.next_video_in, remaining, remaining),
                 style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = TABULAR_FIGURES),

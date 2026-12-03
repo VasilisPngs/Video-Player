@@ -6,6 +6,7 @@ import androidx.media3.common.MimeTypes
 import com.vasilispngs.videoplayer.data.Entry
 import com.vasilispngs.videoplayer.data.Kind
 import com.vasilispngs.videoplayer.data.Library
+import java.io.IOException
 
 private val SUBTITLE_TYPES = mapOf(
     "srt" to MimeTypes.APPLICATION_SUBRIP,
@@ -27,7 +28,7 @@ suspend fun Library.externalSubtitles(video: String, siblings: List<Entry>): Lis
         val language = when {
             tags.any { it in GREEK_TAGS } -> GREEK
             tags.any { it in ENGLISH_TAGS } -> ENGLISH
-            isGreek(head(entry.uri, SAMPLE_BYTES)) -> GREEK
+            try { isGreek(head(entry.uri, SAMPLE_BYTES)) } catch (_: IOException) { false } -> GREEK
             else -> null
         }
         SubtitleConfiguration.Builder(entry.uri)

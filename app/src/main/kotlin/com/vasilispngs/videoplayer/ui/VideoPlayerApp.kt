@@ -509,12 +509,12 @@ internal fun EmptyState(@DrawableRes symbol: Int, title: String, contentPadding:
 }
 
 @Composable
-internal fun SectionHeader(text: String) {
+internal fun SectionHeader(text: String, modifier: Modifier = Modifier) {
     Text(
         text = text,
         style = MaterialTheme.typography.labelLargeEmphasized,
         color = MaterialTheme.colorScheme.primary,
-        modifier = Modifier
+        modifier = modifier
             .padding(start = ContentMargin, top = HeaderSpacing, end = ContentMargin, bottom = SmallSpacing)
             .semantics { heading() }
     )

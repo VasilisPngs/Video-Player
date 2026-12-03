@@ -49,16 +49,21 @@ class Thumbnails(context: Context) {
         try {
             ImageDecoder.decodeBitmap(ImageDecoder.createSource(stored))
         } catch (_: IOException) {
+            stored.delete()
             null
         }
     }
 
     private fun store(bitmap: Bitmap?, stored: File, video: File) {
         if (bitmap == null && !video.isFile) return
-        folder.mkdirs()
         val partial = File(folder, "${stored.name}.partial")
-        partial.outputStream().use { bitmap?.compress(Bitmap.CompressFormat.WEBP_LOSSY, QUALITY, it) }
-        partial.renameTo(stored)
+        try {
+            folder.mkdirs()
+            partial.outputStream().use { bitmap?.compress(Bitmap.CompressFormat.WEBP_LOSSY, QUALITY, it) }
+            if (!partial.renameTo(stored)) partial.delete()
+        } catch (_: IOException) {
+            partial.delete()
+        }
     }
 
     private fun frame(video: File, size: Size): Bitmap? = try {

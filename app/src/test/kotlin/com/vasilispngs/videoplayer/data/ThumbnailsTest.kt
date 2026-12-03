@@ -65,6 +65,19 @@ class ThumbnailsTest {
         assertNull(File(context.cacheDir, "frames").list()?.takeIf { it.isNotEmpty() })
     }
 
+    @Test
+    fun `removes a corrupted cached frame so the next load can read it again`() = runTest {
+        val video = folder.newFile("Corrupt.mkv")
+        addVideo(video)
+        val thumbnails = Thumbnails(context)
+        assertEquals(VIDEO_WIDTH, thumbnails.load(Uri.fromFile(video), size)?.width)
+        val cachedFile = File(context.cacheDir, "frames").listFiles()!!.single()
+        cachedFile.writeText("not-a-webp")
+
+        assertNull(Thumbnails(context).load(Uri.fromFile(video), size))
+        assertEquals(VIDEO_WIDTH, Thumbnails(context).load(Uri.fromFile(video), size)?.width)
+    }
+
     private fun addVideo(video: File) {
         val source = DataSource.toDataSource(video.path)
         ShadowMediaMetadataRetriever.addMetadata(source, MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH, "$VIDEO_WIDTH")
