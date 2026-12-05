@@ -20,6 +20,7 @@ import androidx.media3.exoplayer.FormatHolder
 import androidx.media3.exoplayer.ForwardingRenderer
 import androidx.media3.exoplayer.Renderer
 import androidx.media3.exoplayer.RendererConfiguration
+import androidx.media3.exoplayer.SeekParameters
 import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.source.MediaSource
@@ -86,6 +87,11 @@ internal fun buildPlayer(context: Context, delay: SubtitleDelay): ExoPlayer {
         if (Thread.currentThread() === looper.thread) notify() else Handler(looper).post(notify)
     }
     return player
+}
+
+internal fun ExoPlayer.skip(forward: Boolean) {
+    setSeekParameters(if (forward) SeekParameters.NEXT_SYNC else SeekParameters.PREVIOUS_SYNC)
+    if (forward) seekForward() else seekBack()
 }
 
 private class PlayerRenderersFactory(context: Context, private val delay: SubtitleDelay) : DefaultRenderersFactory(context) {

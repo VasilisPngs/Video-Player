@@ -527,7 +527,8 @@ internal fun <T> OptionDialog(
     current: T,
     onDismiss: () -> Unit,
     onSelect: (T) -> Unit,
-    label: @Composable (T) -> String
+    label: @Composable (T) -> String,
+    extraButton: (@Composable () -> Unit)? = null
 ) {
     val parentInput = LocalInputModeManager.current
     val focus = remember { FocusRequester() }
@@ -549,6 +550,7 @@ internal fun <T> OptionDialog(
                 }
             }
         },
+        dismissButton = extraButton,
         title = { Text(text = title) },
         text = {
             Column(modifier = Modifier.verticalScroll(rememberScrollState()).selectableGroup()) {
