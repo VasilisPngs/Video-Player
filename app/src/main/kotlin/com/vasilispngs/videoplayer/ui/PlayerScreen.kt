@@ -610,7 +610,7 @@ private fun ControlButton(
     }
 }
 
-@kotlin.OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@kotlin.OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun SubtitleSync(delayMs: Long, onShift: (later: Boolean) -> Unit, modifier: Modifier = Modifier) {
     val focus = remember { FocusRequester() }

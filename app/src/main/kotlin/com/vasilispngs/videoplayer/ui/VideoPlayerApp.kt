@@ -295,7 +295,7 @@ private fun Library(
     val hasMessage = transientMessage != null
     LaunchedEffect(selfUpdate, hasMessage) {
         if (hasMessage || selfUpdate == SelfUpdate.Idle) return@LaunchedEffect
-        val result = when (selfUpdate) {
+        val result = when (val status = selfUpdate) {
             SelfUpdate.Available -> snackbarHostState.showSnackbar(
                 message = resources.getString(R.string.self_update_available),
                 actionLabel = resources.getString(R.string.self_update_install),
@@ -310,7 +310,7 @@ private fun Library(
                 duration = SnackbarDuration.Indefinite
             )
             is SelfUpdate.Failed -> snackbarHostState.showSnackbar(
-                message = resources.getString(R.string.self_update_failed).withCode(selfUpdate.code, resources),
+                message = resources.getString(R.string.self_update_failed).withCode(status.code, resources),
                 actionLabel = resources.getString(R.string.try_again),
                 duration = SnackbarDuration.Indefinite
             )
