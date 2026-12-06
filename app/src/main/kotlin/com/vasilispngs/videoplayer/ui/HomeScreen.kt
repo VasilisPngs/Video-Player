@@ -14,6 +14,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SegmentedListItem
@@ -46,7 +48,7 @@ import com.vasilispngs.videoplayer.data.Volume
 import com.vasilispngs.videoplayer.data.fileName
 import kotlin.math.ceil
 
-private const val MILLIS_PER_MINUTE = 60_000.0
+internal const val MILLIS_PER_MINUTE = 60_000.0
 
 @Composable
 fun HomeScreen(
@@ -79,6 +81,7 @@ fun HomeScreen(
         focus = focus,
         focusOnOpen = focusOnOpen,
         onOpen = onOpen,
+        onForget = viewModel::forgetPlayback,
         snackbarHost = snackbarHost,
         onFocusContent = onFocusContent
     )
@@ -96,6 +99,7 @@ internal fun HomeContent(
     focus: FocusRequester,
     focusOnOpen: Boolean,
     onOpen: (Screen) -> Unit,
+    onForget: (String) -> Unit = {},
     snackbarHost: @Composable () -> Unit = {},
     onFocusContent: (Boolean) -> Unit = {}
 ) {
@@ -142,6 +146,7 @@ internal fun HomeContent(
                             thumbnails = thumbnails,
                             thumbnailSize = thumbnailSize,
                             onClick = { onOpen(Screen.Player(item.uri)) },
+                            onRemove = { onForget(item.uri) },
                             modifier = (if (index == 0) reveal.modifier else Modifier).animateItem(fade, placement, fade)
                         )
                     }
@@ -182,15 +187,25 @@ private fun ContinueItem(
     thumbnails: Thumbnails,
     thumbnailSize: Size,
     onClick: () -> Unit,
+    onRemove: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val video = remember(item.uri) { item.uri.toUri() }
+    val title = video.fileName
+    val removeLabel = stringResource(R.string.remove_named, title)
     SegmentedListItem(
         onClick = onClick,
         shapes = ListItemDefaults.segmentedShapes(index, count),
         modifier = modifier,
         colors = listItemColors(),
         leadingContent = { Thumbnail(video = video, icon = R.drawable.ic_movie, thumbnails = thumbnails, size = thumbnailSize) },
+        trailingContent = {
+            ActionTooltip(label = removeLabel) {
+                IconButton(onClick = onRemove, shapes = IconButtonDefaults.shapes()) {
+                    Icon(painter = painterResource(R.drawable.ic_close), contentDescription = removeLabel)
+                }
+            }
+        },
         supportingContent = if (item.durationMs > item.positionMs) {
             {
                 val minutes = ceil((item.durationMs - item.positionMs) / MILLIS_PER_MINUTE).toInt()
@@ -200,7 +215,7 @@ private fun ContinueItem(
             null
         }
     ) {
-        Text(text = video.fileName)
+        Text(text = title)
     }
 }
 
@@ -253,11 +268,11 @@ private fun VolumeItem(volume: Volume, index: Int, count: Int, onClick: () -> Un
     }
 }
 
-private fun Context.allFilesSettings(): Intent? =
+internal fun Context.allFilesSettings(): Intent? =
     Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.fromParts("package", packageName, null))
         .takeIf { it.resolveActivity(packageManager) != null }
 
-private fun Context.open(intent: Intent) {
+internal fun Context.open(intent: Intent) {
     try {
         startActivity(intent)
     } catch (_: ActivityNotFoundException) {

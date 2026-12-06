@@ -120,9 +120,10 @@ jobs:
             unzip -l app/build/outputs/apk/release/app-release.apk "lib/$abi/libffmpegJNI.so" > /dev/null
           done
 
-      - name: Show device test results
+      - name: Show test results
         if: failure()
         run: |
+          find . -path '*/build/test-results/testDebugUnitTest/*' -name '*.xml' -exec cat {} +
           find . -path '*/build/outputs/androidTest-results/*' -name '*.xml' -exec cat {} +
           find . -path '*/build/*' -name 'logcat-*.txt' -exec tail -n 200 {} +
 

@@ -33,6 +33,22 @@ class LibraryTest {
     }
 
     @Test
+    fun `separates missing files on readable mounted drives while ignoring unmounted drives`() = runTest {
+        val drive = folder.newFolder("usb")
+        val keptFile = File(drive, "Kept.mkv").apply { writeBytes(byteArrayOf(1)) }
+        val deletedFile = File(drive, "Gone.mkv")
+        val mounted = Volume("USB", Uri.fromFile(drive))
+        val kept = Playback(Uri.fromFile(keptFile).toString(), 1)
+        val deleted = Playback(Uri.fromFile(deletedFile).toString(), 1)
+        val unmounted = Playback(Uri.fromFile(File("/storage/OFFLINE/Other.mkv")).toString(), 1)
+
+        val (existing, missing) = listOf(kept, deleted, unmounted).partitionMountedExisting(listOf(mounted))
+
+        assertEquals(listOf(kept), existing)
+        assertEquals(listOf(deleted), missing)
+    }
+
+    @Test
     fun `sorts episode numbers as numbers`() {
         assertEquals(
             listOf("s01e01.mkv", "S01E02.mkv", "S01E10.mkv"),

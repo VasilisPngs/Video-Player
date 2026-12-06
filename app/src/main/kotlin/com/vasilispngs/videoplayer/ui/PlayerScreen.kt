@@ -4,13 +4,10 @@ package com.vasilispngs.videoplayer.ui
 
 import android.hardware.display.DisplayManager
 import android.net.Uri
-import android.text.format.DateUtils
-import android.view.accessibility.CaptioningManager
 import androidx.annotation.DrawableRes
 import androidx.annotation.OptIn
 import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.focusable
@@ -42,7 +39,6 @@ import androidx.compose.material3.FloatingToolbarDefaults
 import androidx.compose.material3.HorizontalFloatingToolbar
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButtonDefaults
-import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scrim
@@ -50,12 +46,10 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TooltipAnchorPosition
-import androidx.compose.material3.WavyProgressIndicatorDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -76,13 +70,11 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.keepScreenOn
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalWindow
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -90,19 +82,17 @@ import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.common.Player
 import androidx.media3.common.Tracks
-import androidx.media3.common.text.SubtitleStyle
+import androidx.media3.common.util.ExperimentalApi
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.common.util.Util
 import androidx.media3.session.MediaSession
-import androidx.media3.ui.DefaultTrackNameProvider
 import androidx.media3.ui.PlayerControlView
-import androidx.media3.ui.SubtitleView
 import androidx.media3.ui.compose.ContentFrame
 import androidx.media3.ui.compose.SURFACE_TYPE_SURFACE_VIEW
+import androidx.media3.ui.compose.material3.indicator.ProgressSlider
 import androidx.media3.ui.compose.state.PlayPauseButtonState
 import androidx.media3.ui.compose.state.SeekBackButtonState
 import androidx.media3.ui.compose.state.SeekForwardButtonState
-import androidx.media3.ui.compose.state.rememberCuesState
 import androidx.media3.ui.compose.state.rememberErrorState
 import androidx.media3.ui.compose.state.rememberPlayPauseButtonState
 import androidx.media3.ui.compose.state.rememberProgressStateWithTickInterval
@@ -126,9 +116,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
-
-private const val NEXT_COUNTDOWN_SECONDS = 10
-private const val PROGRESS_TICK_MS = 1_000L
 
 private enum class Menu { Audio, Subtitles }
 
@@ -158,9 +145,17 @@ fun PlayerScreen(viewModel: PlayerViewModel, onExit: () -> Unit, onNext: (Uri) -
         val start = scope.launch {
             viewModel.start(exo) { frameRate -> window?.matchFrameRate(displayManager, frameRate) { frameRateNotice = it } }
         }
+        val checkpoint = scope.launch {
+            while (true) {
+                delay(CHECKPOINT_INTERVAL_MS)
+                if (exo.isPlaying) viewModel.checkpoint(exo)
+            }
+        }
         onStopOrDispose {
             start.cancel()
+            checkpoint.cancel()
             viewModel.stop(exo)
+            viewModel.delay.onChanged = null
             session.release()
             exo.release()
             player = null
@@ -183,11 +178,9 @@ fun PlayerScreen(viewModel: PlayerViewModel, onExit: () -> Unit, onNext: (Uri) -
 }
 
 @Composable
-private fun overlayInsets(): WindowInsets = if (isTelevision()) {
-    tvOverscan()
-} else {
+private fun overlayInsets(): WindowInsets {
     val offset = FloatingToolbarDefaults.ScreenOffset
-    WindowInsets.safeDrawing.add(WindowInsets(offset, offset, offset, offset))
+    return WindowInsets.safeDrawing.add(WindowInsets(offset, offset, offset, offset))
 }
 
 @kotlin.OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -208,9 +201,11 @@ private fun PlayerContent(
     val insets = overlayInsets()
     var controls by remember { mutableStateOf(false) }
     var focusControls by remember { mutableStateOf(false) }
+    var scrubbing by remember { mutableStateOf(false) }
     var menu by remember { mutableStateOf<Menu?>(null) }
     var syncing by remember { mutableStateOf(false) }
     var next by remember { mutableStateOf<Uri?>(null) }
+    var tracks by remember(player) { mutableStateOf(player.currentTracks) }
     var interactions by remember { mutableIntStateOf(0) }
     var rootFocused by remember { mutableStateOf(false) }
     val root = remember { FocusRequester() }
@@ -220,10 +215,15 @@ private fun PlayerContent(
         root.requestFocus()
         controls = false
         syncing = false
+        scrubbing = false
     }
 
     DisposableEffect(player) {
         val listener = object : Player.Listener {
+            override fun onTracksChanged(currentTracks: Tracks) {
+                tracks = currentTracks
+            }
+
             override fun onPlaybackStateChanged(playbackState: Int) {
                 if (playbackState != Player.STATE_ENDED) {
                     next = null
@@ -244,12 +244,13 @@ private fun PlayerContent(
         if (error != null || next != null) {
             controls = false
             syncing = false
+            scrubbing = false
             menu = null
         }
     }
 
-    LaunchedEffect(controls, interactions, playing, menu) {
-        if (controls && playing && menu == null) {
+    LaunchedEffect(controls, interactions, playing, menu, scrubbing) {
+        if (controls && playing && menu == null && !scrubbing) {
             delay(PlayerControlView.DEFAULT_SHOW_TIMEOUT_MS.milliseconds)
             hide()
         }
@@ -324,7 +325,11 @@ private fun PlayerContent(
                     focusControls = focusControls,
                     onControlsFocused = { focusControls = false },
                     onInteract = { interactions++ },
+                    onScrubbingChange = { scrubbing = it },
+                    hasMultipleAudio = tracks.audio.size > 1,
+                    hasSubtitles = tracks.text.isNotEmpty(),
                     insets = insets,
+                    onBack = onExit,
                     onAudio = { menu = Menu.Audio },
                     onSubtitles = { menu = Menu.Subtitles }
                 )
@@ -334,6 +339,7 @@ private fun PlayerContent(
             SubtitleSync(
                 delayMs = subtitleDelay,
                 onShift = viewModel::shiftSubtitles,
+                onClose = { syncing = false },
                 modifier = Modifier
                     .align(Alignment.TopCenter)
                     .windowInsetsPadding(insets.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
@@ -369,7 +375,6 @@ private fun PlayerContent(
         }
     }
 
-    val tracks = remember(menu) { player.currentTracks }
     when (menu) {
         Menu.Audio -> OptionDialog<Tracks.Group?>(
             title = stringResource(R.string.audio),
@@ -413,39 +418,6 @@ private fun PlayerContent(
     }
 }
 
-@Composable
-private fun Subtitles(player: Player) {
-    val context = LocalContext.current
-    val view = remember(context) { SubtitleView(context) }
-    val captioning: CaptioningManager? = remember(context) { context.getSystemService(CaptioningManager::class.java) }
-    var style by remember(captioning) { mutableStateOf(captioning?.userStyle) }
-    var scale by remember(captioning) { mutableFloatStateOf(captioning?.fontScale ?: 1f) }
-    DisposableEffect(captioning) {
-        if (captioning == null) return@DisposableEffect onDispose {}
-        val listener = object : CaptioningManager.CaptioningChangeListener() {
-            override fun onUserStyleChanged(userStyle: CaptioningManager.CaptionStyle) {
-                style = userStyle
-            }
-
-            override fun onFontScaleChanged(fontScale: Float) {
-                scale = fontScale
-            }
-        }
-        captioning.addCaptioningChangeListener(listener)
-        onDispose { captioning.removeCaptioningChangeListener(listener) }
-    }
-    LaunchedEffect(view, style, scale) {
-        style?.let { view.setStyle(SubtitleStyle.fromCaptionStyle(it)) } ?: view.setUserDefaultStyle()
-        view.setFractionalTextSize(SubtitleView.DEFAULT_TEXT_SIZE_FRACTION * scale)
-    }
-    val cues = rememberCuesState(player).cues
-    AndroidView(
-        factory = { view },
-        modifier = Modifier.fillMaxSize(),
-        update = { it.setCues(cues) }
-    )
-}
-
 @kotlin.OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun BoxScope.Controls(
@@ -458,7 +430,11 @@ private fun BoxScope.Controls(
     focusControls: Boolean,
     onControlsFocused: () -> Unit,
     onInteract: () -> Unit,
+    onScrubbingChange: (Boolean) -> Unit,
+    hasMultipleAudio: Boolean,
+    hasSubtitles: Boolean,
     insets: WindowInsets,
+    onBack: () -> Unit,
     onAudio: () -> Unit,
     onSubtitles: () -> Unit
 ) {
@@ -469,6 +445,14 @@ private fun BoxScope.Controls(
         }
     }
     Scrim(contentDescription = null, modifier = Modifier.matchParentSize(), onClick = null)
+    BarAction(
+        icon = R.drawable.ic_arrow_back,
+        label = stringResource(R.string.back),
+        onClick = onBack,
+        modifier = Modifier
+            .align(Alignment.TopStart)
+            .windowInsetsPadding(insets.only(WindowInsetsSides.Top + WindowInsetsSides.Start))
+    )
     Column(
         modifier = Modifier
             .align(Alignment.BottomCenter)
@@ -477,7 +461,7 @@ private fun BoxScope.Controls(
         verticalArrangement = Arrangement.spacedBy(ContentMargin)
     ) {
         Text(text = title, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        PlaybackProgress(player = player, playing = !playPause.showPlay)
+        PlaybackProgress(player = player, onInteract = onInteract, onScrubbingChange = onScrubbingChange)
         Layout(
             modifier = Modifier.fillMaxWidth(),
             content = {
@@ -531,7 +515,8 @@ private fun BoxScope.Controls(
                         onClick = {
                             onInteract()
                             onAudio()
-                        }
+                        },
+                        enabled = hasMultipleAudio
                     )
                     ControlButton(
                         icon = R.drawable.ic_subtitles,
@@ -539,7 +524,8 @@ private fun BoxScope.Controls(
                         onClick = {
                             onInteract()
                             onSubtitles()
-                        }
+                        },
+                        enabled = hasSubtitles
                     )
                 }
             }
@@ -560,21 +546,32 @@ private fun BoxScope.Controls(
     }
 }
 
-@kotlin.OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@OptIn(ExperimentalApi::class)
 @Composable
-private fun PlaybackProgress(player: Player, playing: Boolean) {
+private fun PlaybackProgress(
+    player: Player,
+    onInteract: () -> Unit,
+    onScrubbingChange: (Boolean) -> Unit
+) {
     val progress = rememberProgressStateWithTickInterval(player, PROGRESS_TICK_MS)
     if (progress.durationMs <= 0) return
-    val animatedProgress by animateFloatAsState(
-        targetValue = (progress.currentPositionMs.toFloat() / progress.durationMs).coerceIn(0f, 1f),
-        animationSpec = WavyProgressIndicatorDefaults.ProgressAnimationSpec
-    )
+    var scrubbingFraction by remember(player) { mutableStateOf<Float?>(null) }
+    val positionMs = scrubbingFraction?.let { (it * progress.durationMs).toLong() } ?: progress.currentPositionMs
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(ContentMargin)) {
-        Text(text = elapsed(progress.currentPositionMs), style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = TABULAR_FIGURES))
-        LinearWavyProgressIndicator(
-            progress = { animatedProgress },
+        Text(text = elapsed(positionMs), style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = TABULAR_FIGURES))
+        ProgressSlider(
+            player = player,
             modifier = Modifier.weight(1f),
-            amplitude = { if (playing) WavyProgressIndicatorDefaults.indicatorAmplitude(it) else 0f }
+            onValueChange = { fraction ->
+                scrubbingFraction = fraction
+                onScrubbingChange(true)
+                onInteract()
+            },
+            onValueChangeFinished = {
+                scrubbingFraction = null
+                onScrubbingChange(false)
+                onInteract()
+            }
         )
         Text(text = elapsed(progress.durationMs), style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = TABULAR_FIGURES))
     }
@@ -600,7 +597,12 @@ private fun ControlButton(
 
 @kotlin.OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun SubtitleSync(delayMs: Long, onShift: (later: Boolean) -> Unit, modifier: Modifier = Modifier) {
+private fun SubtitleSync(
+    delayMs: Long,
+    onShift: (later: Boolean) -> Unit,
+    onClose: () -> Unit,
+    modifier: Modifier = Modifier
+) {
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { focus.requestFocus() }
     HorizontalFloatingToolbar(expanded = true, modifier = modifier) {
@@ -625,6 +627,12 @@ private fun SubtitleSync(delayMs: Long, onShift: (later: Boolean) -> Unit, modif
             label = R.string.subtitle_sync_later,
             onClick = { onShift(true) },
             modifier = Modifier.focusRequester(focus),
+            tooltipPosition = TooltipAnchorPosition.Below
+        )
+        ControlButton(
+            icon = R.drawable.ic_close,
+            label = R.string.close,
+            onClick = onClose,
             tooltipPosition = TooltipAnchorPosition.Below
         )
     }
@@ -672,14 +680,3 @@ private fun FrameRateNotice(onPlay: () -> Unit, modifier: Modifier = Modifier) {
         }
     }
 }
-
-@Composable
-private fun trackName(group: Tracks.Group): String {
-    val resources = LocalResources.current
-    val provider = remember(resources) { DefaultTrackNameProvider(resources) }
-    val format = group.getTrackFormat(0)
-    val name = provider.getTrackName(format)
-    return format.label?.takeIf { it.isNotBlank() && it !in name }?.let { resources.getString(R.string.track_label, name, it) } ?: name
-}
-
-private fun elapsed(milliseconds: Long): String = DateUtils.formatElapsedTime(milliseconds.coerceAtLeast(0) / 1000)

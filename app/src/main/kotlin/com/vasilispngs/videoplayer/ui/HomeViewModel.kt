@@ -15,27 +15,36 @@ import com.vasilispngs.videoplayer.data.SelfUpdate
 import com.vasilispngs.videoplayer.data.SelfUpdater
 import com.vasilispngs.videoplayer.data.ThemeMode
 import com.vasilispngs.videoplayer.data.Volume
-import com.vasilispngs.videoplayer.data.onMounted
+import com.vasilispngs.videoplayer.data.partitionMountedExisting
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 private const val STOP_TIMEOUT_MILLIS = 5_000L
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class HomeViewModel(
     private val preferences: AppPreferences,
     library: Library,
-    playback: PlaybackDao,
+    private val playback: PlaybackDao,
     private val selfUpdater: SelfUpdater
 ) : ViewModel() {
     val volumes: StateFlow<List<Volume>?> = library.volumes.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), null)
 
-    val inProgress: StateFlow<List<Playback>?> = combine(playback.inProgress(), volumes.filterNotNull()) { rows, mounted -> rows.onMounted(mounted) }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), null)
+    val inProgress: StateFlow<List<Playback>?> =
+        combine(playback.inProgress(), volumes.filterNotNull()) { rows, mounted -> rows to mounted }
+            .mapLatest { (rows, mounted) ->
+                val (existing, missing) = rows.partitionMountedExisting(mounted)
+                missing.forEach { playback.forget(it.uri) }
+                existing
+            }
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), null)
 
     val themeMode: StateFlow<ThemeMode?> = preferences.themeMode
         .onStart { preferences.restoreThemeMode() }
@@ -44,6 +53,10 @@ class HomeViewModel(
     val selfUpdate: StateFlow<SelfUpdate> = selfUpdater.status
 
     val updateConfirmation: StateFlow<Intent?> = selfUpdater.confirmation
+
+    fun forgetPlayback(uri: String) {
+        viewModelScope.launch { playback.forget(uri) }
+    }
 
     fun setThemeMode(mode: ThemeMode) {
         if (themeMode.value == mode) return

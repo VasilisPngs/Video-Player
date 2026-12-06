@@ -72,22 +72,33 @@ class PlayerViewModel(
         player.playWhenReady = autoplay
     }
 
+    fun checkpoint(player: Player) {
+        if (!prepared || player.playbackState == Player.STATE_IDLE || player.playbackState == Player.STATE_ENDED) return
+        val update = snapshot(player) ?: return
+        memory = update
+        appScope.launch { playback.save(update) }
+    }
+
     fun stop(player: Player) {
         autoplay = false
-        val saved = memory ?: return
         if (!prepared) return
         prepared = false
+        val update = snapshot(player) ?: return
+        memory = update
+        appScope.launch { playback.save(update) }
+    }
+
+    private fun snapshot(player: Player): Playback? {
+        val saved = memory ?: return null
         val duration = player.duration.takeIf { it != C.TIME_UNSET } ?: saved.durationMs
         val position = player.currentPosition
         val finished = player.playbackState == Player.STATE_ENDED || (duration > 0 && position >= duration * FINISHED_FRACTION)
-        val update = saved.copy(
+        return saved.copy(
             positionMs = if (finished) 0 else position,
             durationMs = duration,
             subtitleDelayMs = delayMs.value,
             updatedAt = System.currentTimeMillis()
         )
-        memory = update
-        appScope.launch { playback.save(update) }
     }
 
     fun shiftSubtitles(later: Boolean) {

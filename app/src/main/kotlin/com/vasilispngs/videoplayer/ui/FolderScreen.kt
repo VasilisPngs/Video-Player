@@ -11,6 +11,9 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
@@ -38,6 +41,7 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalInputModeManager
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.vasilispngs.videoplayer.R
@@ -190,7 +194,7 @@ internal fun FolderContent(
                             }
                             Kind.File -> null
                         },
-                        onLongClick = if (entry.kind == Kind.File) {
+                        onDelete = if (entry.kind == Kind.File) {
                             null
                         } else {
                             { deleting = entry.uri.toString() }
@@ -217,7 +221,7 @@ private fun EntryItem(
     thumbnails: Thumbnails,
     thumbnailSize: Size,
     onClick: (() -> Unit)?,
-    onLongClick: (() -> Unit)?,
+    onDelete: (() -> Unit)?,
     modifier: Modifier
 ) {
     val leading = @Composable {
@@ -234,14 +238,24 @@ private fun EntryItem(
     }
     val name = @Composable { Text(text = entry.name) }
     if (onClick != null) {
+        val deleteLabel = stringResource(R.string.delete_named, entry.name)
         SegmentedListItem(
             onClick = onClick,
             shapes = ListItemDefaults.segmentedShapes(index, count),
             modifier = modifier,
             colors = listItemColors(),
             leadingContent = leading,
-            onLongClick = onLongClick,
-            onLongClickLabel = onLongClick?.let { stringResource(R.string.delete) },
+            trailingContent = onDelete?.let { remove ->
+                {
+                    ActionTooltip(label = deleteLabel) {
+                        IconButton(onClick = remove, shapes = IconButtonDefaults.shapes()) {
+                            Icon(painter = painterResource(R.drawable.ic_delete), contentDescription = deleteLabel)
+                        }
+                    }
+                }
+            },
+            onLongClick = onDelete,
+            onLongClickLabel = onDelete?.let { stringResource(R.string.delete) },
             content = name
         )
     } else {
