@@ -21,6 +21,7 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.gestures.BringIntoViewSpec
 import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -88,6 +89,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -102,6 +104,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusEvent
 import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalInputModeManager
@@ -284,6 +287,9 @@ private fun Library(
     val settingsBarState = rememberTopAppBarState()
     val homeFocus = remember { FocusRequester() }
     val settingsFocus = remember { FocusRequester() }
+    val snackbarFocus = remember { FocusRequester() }
+    var homeHasContent by remember { mutableStateOf(false) }
+    var folderHasContent by remember { mutableStateOf(false) }
     val coroutineScope = rememberCoroutineScope()
     var tabSwitch by remember { mutableStateOf(false) }
 
@@ -321,10 +327,17 @@ private fun Library(
         if (result == SnackbarResult.ActionPerformed) onUpdateApp()
     }
 
+    val snackbarAction = snackbarHostState.currentSnackbarData?.visuals?.actionLabel != null
     val activeFocus = when (current) {
         Screen.Home -> homeFocus
         Screen.Settings -> settingsFocus
         else -> FocusRequester.Default
+    }
+    val activeContent = when (current) {
+        Screen.Home -> homeHasContent
+        Screen.Settings -> true
+        is Screen.Folder -> folderHasContent
+        else -> false
     }
     val open: (Screen) -> Unit = { screen ->
         if (backStack.last() != screen) {
@@ -365,14 +378,19 @@ private fun Library(
                     modifier = Modifier.focusProperties {
                         val first = screen == TopLevelItems.keys.first()
                         val last = screen == TopLevelItems.keys.last()
+                        val contentTarget = when {
+                            activeContent -> activeFocus
+                            snackbarAction -> snackbarFocus
+                            else -> FocusRequester.Default
+                        }
                         if (navigationBar) {
-                            up = activeFocus
+                            up = contentTarget
                             if (first) start = FocusRequester.Cancel
                             if (last) end = FocusRequester.Cancel
                         } else {
-                            end = activeFocus
+                            end = contentTarget
                             if (first) up = FocusRequester.Cancel
-                            if (last) down = FocusRequester.Cancel
+                            if (last) down = if (snackbarAction) snackbarFocus else FocusRequester.Cancel
                         }
                     }
                 )
@@ -404,7 +422,12 @@ private fun Library(
                         focus = homeFocus,
                         focusOnOpen = focusOnOpen,
                         onOpen = open,
-                        snackbarHost = { if (current == Screen.Home) SnackbarHost(hostState = snackbarHostState) }
+                        snackbarHost = {
+                            if (current == Screen.Home) {
+                                SnackbarHost(hostState = snackbarHostState, modifier = Modifier.focusRequester(snackbarFocus))
+                            }
+                        },
+                        onFocusContent = { homeHasContent = it }
                     )
                 }
                 entry<Screen.Settings> {
@@ -414,7 +437,11 @@ private fun Library(
                         listState = settingsListState,
                         barState = settingsBarState,
                         focus = settingsFocus,
-                        snackbarHost = { if (current == Screen.Settings) SnackbarHost(hostState = snackbarHostState) }
+                        snackbarHost = {
+                            if (current == Screen.Settings) {
+                                SnackbarHost(hostState = snackbarHostState, modifier = Modifier.focusRequester(snackbarFocus))
+                            }
+                        }
                     )
                 }
                 entry<Screen.Folder> { key ->
@@ -425,8 +452,15 @@ private fun Library(
                         thumbnails = container.thumbnails,
                         onOpen = open,
                         onBack = goBack,
-                        snackbarHost = { if (current == key) SnackbarHost(hostState = snackbarHostState) },
-                        onShowMessage = { transientMessage = it }
+                        snackbarFocus = snackbarFocus,
+                        snackbarAction = snackbarAction,
+                        snackbarHost = {
+                            if (current == key) {
+                                SnackbarHost(hostState = snackbarHostState, modifier = Modifier.focusRequester(snackbarFocus))
+                            }
+                        },
+                        onShowMessage = { transientMessage = it },
+                        onFocusContent = { folderHasContent = it }
                     )
                 }
             }
@@ -441,6 +475,9 @@ internal fun ListScreen(
     onBack: (() -> Unit)?,
     listState: LazyListState,
     barState: TopAppBarState = rememberTopAppBarState(),
+    hasContent: Boolean = true,
+    snackbarFocus: FocusRequester? = null,
+    snackbarAction: Boolean = false,
     snackbarHost: @Composable () -> Unit = {},
     content: @Composable (contentPadding: PaddingValues, nestedScroll: NestedScrollConnection, reveal: TopReveal) -> Unit
 ) {
@@ -455,11 +492,17 @@ internal fun ListScreen(
     val reveal = rememberTopReveal(listState, barState)
     val contentInsets = ScaffoldDefaults.contentWindowInsets.add(overscan.only(WindowInsetsSides.Bottom + WindowInsetsSides.End))
     var consumedInsets by remember { mutableStateOf(WindowInsets(0)) }
+    var snackbarHeight by remember { mutableIntStateOf(0) }
     BoxWithConstraints(modifier = Modifier.onConsumedWindowInsetsChanged { consumedInsets = it }) {
         val layoutDirection = LocalLayoutDirection.current
         val insets = contentInsets.exclude(consumedInsets).asPaddingValues()
         val safeWidth = maxWidth - insets.calculateStartPadding(layoutDirection) - insets.calculateEndPadding(layoutDirection)
         val sideMargin = ((safeWidth - MaxListWidth) / 2).coerceAtLeast(margin)
+        val backDown = when {
+            hasContent -> focus
+            snackbarAction && snackbarFocus != null -> snackbarFocus
+            else -> FocusRequester.Default
+        }
         Scaffold(
             topBar = {
                 TopAppBar(
@@ -470,7 +513,7 @@ internal fun ListScreen(
                                 icon = R.drawable.ic_arrow_back,
                                 label = stringResource(R.string.back),
                                 onClick = onBack,
-                                modifier = Modifier.focusProperties { down = focus }
+                                modifier = Modifier.focusProperties { down = backDown }
                             )
                         }
                     },
@@ -479,7 +522,11 @@ internal fun ListScreen(
                     scrollBehavior = scrollBehavior
                 )
             },
-            snackbarHost = snackbarHost,
+            snackbarHost = {
+                Box(modifier = Modifier.onSizeChanged { snackbarHeight = it.height }) {
+                    snackbarHost()
+                }
+            },
             contentWindowInsets = contentInsets
         ) { padding ->
             val density = LocalDensity.current
@@ -487,7 +534,7 @@ internal fun ListScreen(
                 start = padding.calculateStartPadding(layoutDirection) + sideMargin,
                 top = padding.calculateTopPadding(),
                 end = padding.calculateEndPadding(layoutDirection) + sideMargin,
-                bottom = padding.calculateBottomPadding() + margin
+                bottom = padding.calculateBottomPadding() + margin + with(density) { snackbarHeight.toDp() }
             )
             val platformScroll = LocalBringIntoViewSpec.current
             val focusScroll = remember(platformScroll, density) { FocusScroll(platformScroll, density) }

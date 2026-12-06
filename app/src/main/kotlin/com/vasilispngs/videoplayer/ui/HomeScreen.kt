@@ -20,6 +20,7 @@ import androidx.compose.material3.SegmentedListItem
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -56,7 +57,8 @@ fun HomeScreen(
     focus: FocusRequester,
     focusOnOpen: Boolean,
     onOpen: (Screen) -> Unit,
-    snackbarHost: @Composable () -> Unit = {}
+    snackbarHost: @Composable () -> Unit = {},
+    onFocusContent: (Boolean) -> Unit = {}
 ) {
     val volumes by viewModel.volumes.collectAsStateWithLifecycle()
     val inProgress by viewModel.inProgress.collectAsStateWithLifecycle()
@@ -77,7 +79,8 @@ fun HomeScreen(
         focus = focus,
         focusOnOpen = focusOnOpen,
         onOpen = onOpen,
-        snackbarHost = snackbarHost
+        snackbarHost = snackbarHost,
+        onFocusContent = onFocusContent
     )
 }
 
@@ -93,7 +96,8 @@ internal fun HomeContent(
     focus: FocusRequester,
     focusOnOpen: Boolean,
     onOpen: (Screen) -> Unit,
-    snackbarHost: @Composable () -> Unit = {}
+    snackbarHost: @Composable () -> Unit = {},
+    onFocusContent: (Boolean) -> Unit = {}
 ) {
     val loaded = volumes != null && inProgress != null
     val progress = inProgress.orEmpty()
@@ -101,7 +105,9 @@ internal fun HomeContent(
     val warning = if (allFiles) 0 else 1
     val sources = warning + usb.size
     val empty = loaded && progress.isEmpty() && sources == 0
-    rememberInitialFocus(loaded && !empty && focusOnOpen, focus)
+    val hasContent = loaded && (progress.isNotEmpty() || usb.isNotEmpty() || (!allFiles && onAllFiles != null))
+    SideEffect { onFocusContent(hasContent) }
+    rememberInitialFocus(hasContent && focusOnOpen, focus)
     val thumbnailSize = rememberThumbnailSize()
     val motion = MaterialTheme.motionScheme
     val fade = motion.defaultEffectsSpec<Float>()
@@ -109,7 +115,7 @@ internal fun HomeContent(
 
     ReportDrawnWhen { loaded }
 
-    ListScreen(title = stringResource(R.string.home), focus = focus, onBack = null, listState = listState, barState = barState, snackbarHost = snackbarHost) { contentPadding, nestedScroll, reveal ->
+    ListScreen(title = stringResource(R.string.home), focus = focus, onBack = null, listState = listState, barState = barState, hasContent = hasContent, snackbarHost = snackbarHost) { contentPadding, nestedScroll, reveal ->
         if (empty) {
             EmptyState(symbol = R.drawable.ic_usb, title = stringResource(R.string.usb_empty), contentPadding = contentPadding)
         } else {

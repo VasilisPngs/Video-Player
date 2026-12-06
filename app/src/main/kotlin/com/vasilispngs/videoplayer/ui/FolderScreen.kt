@@ -21,6 +21,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -53,8 +54,11 @@ fun FolderScreen(
     thumbnails: Thumbnails,
     onOpen: (Screen) -> Unit,
     onBack: () -> Unit,
+    snackbarFocus: FocusRequester? = null,
+    snackbarAction: Boolean = false,
     snackbarHost: (@Composable () -> Unit)? = null,
-    onShowMessage: ((String) -> Unit)? = null
+    onShowMessage: ((String) -> Unit)? = null,
+    onFocusContent: (Boolean) -> Unit = {}
 ) {
     val listing by viewModel.listing.collectAsStateWithLifecycle()
     val deleteFailure by viewModel.deleteFailure.collectAsStateWithLifecycle()
@@ -67,8 +71,11 @@ fun FolderScreen(
         onDelete = viewModel::delete,
         onDeleteFailureShown = viewModel::deleteFailureShown,
         onBack = onBack,
+        snackbarFocus = snackbarFocus,
+        snackbarAction = snackbarAction,
         snackbarHost = snackbarHost,
-        onShowMessage = onShowMessage
+        onShowMessage = onShowMessage,
+        onFocusContent = onFocusContent
     )
 }
 
@@ -83,11 +90,16 @@ internal fun FolderContent(
     onDelete: (Entry) -> Unit,
     onDeleteFailureShown: () -> Unit,
     onBack: () -> Unit,
+    snackbarFocus: FocusRequester? = null,
+    snackbarAction: Boolean = false,
     snackbarHost: (@Composable () -> Unit)? = null,
-    onShowMessage: ((String) -> Unit)? = null
+    onShowMessage: ((String) -> Unit)? = null,
+    onFocusContent: (Boolean) -> Unit = {}
 ) {
     val entries = (listing as? Listing.Loaded)?.entries
-    val focus = rememberInitialFocus(!entries.isNullOrEmpty())
+    val hasContent = entries?.any { it.kind != Kind.File } == true
+    SideEffect { onFocusContent(hasContent) }
+    val focus = rememberInitialFocus(hasContent)
     val listState = rememberLazyListState()
     val thumbnailSize = rememberThumbnailSize()
     val fallbackHostState = remember { SnackbarHostState() }
@@ -128,6 +140,9 @@ internal fun FolderContent(
         focus = focus,
         onBack = onBack,
         listState = listState,
+        hasContent = hasContent,
+        snackbarFocus = snackbarFocus,
+        snackbarAction = snackbarAction,
         snackbarHost = snackbarHost ?: { SnackbarHost(hostState = fallbackHostState) }
     ) { contentPadding, nestedScroll, reveal ->
         when (val current = listing) {
