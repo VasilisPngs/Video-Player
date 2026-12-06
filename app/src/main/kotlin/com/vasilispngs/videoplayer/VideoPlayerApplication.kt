@@ -38,7 +38,7 @@ class AppContainer(context: Context) {
     val playback = database.playback()
     val library = Library(context)
     val thumbnails = Thumbnails(context)
-    val selfUpdater = SelfUpdater(context, scope) { http.openConnection(it) }
+    val selfUpdater = SelfUpdater(context, scope, { http.openConnection(it) })
 }
 
 val Context.appContainer: AppContainer

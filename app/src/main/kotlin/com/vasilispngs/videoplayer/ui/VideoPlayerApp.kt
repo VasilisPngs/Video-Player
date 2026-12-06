@@ -125,6 +125,8 @@ import androidx.compose.ui.unit.coerceAtLeast
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import androidx.core.net.toUri
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
@@ -202,6 +204,7 @@ fun VideoPlayerApp(viewModel: HomeViewModel, themeMode: ThemeMode, modifier: Mod
     val container = remember(context) { context.appContainer }
     val window = LocalWindow.current
     val playing = backStack.last() is Screen.Player
+    LifecycleEventEffect(Lifecycle.Event.ON_START) { viewModel.checkSelfUpdate() }
     SideEffect(playing) { if (!playing) window?.resetDisplayMode() }
     val updateConfirmation by viewModel.updateConfirmation.collectAsStateWithLifecycle()
     updateConfirmation?.let { confirmation ->

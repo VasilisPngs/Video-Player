@@ -45,14 +45,12 @@ class HomeViewModel(
 
     val updateConfirmation: StateFlow<Intent?> = selfUpdater.confirmation
 
-    init {
-        selfUpdater.check()
-    }
-
     fun setThemeMode(mode: ThemeMode) {
         if (themeMode.value == mode) return
         viewModelScope.launch { preferences.setThemeMode(mode) }
     }
+
+    fun checkSelfUpdate() = selfUpdater.check()
 
     fun updateApp() = selfUpdater.update()
 
