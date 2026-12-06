@@ -45,16 +45,12 @@ import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.PlainTooltip
 import androidx.compose.material3.Scrim
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TooltipAnchorPosition
-import androidx.compose.material3.TooltipBox
-import androidx.compose.material3.TooltipDefaults
 import androidx.compose.material3.WavyProgressIndicatorDefaults
-import androidx.compose.material3.rememberTooltipState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -499,11 +495,7 @@ private fun BoxScope.Controls(
                         enabled = seekBack.isEnabled
                     )
                     val playDescription = stringResource(if (playPause.showPlay) R.string.play else R.string.pause)
-                    TooltipBox(
-                        positionProvider = TooltipDefaults.rememberTooltipPositionProvider(TooltipAnchorPosition.Above),
-                        tooltip = { PlainTooltip { Text(text = playDescription) } },
-                        state = rememberTooltipState()
-                    ) {
+                    ActionTooltip(label = playDescription) {
                         FilledIconButton(
                             onClick = {
                                 onInteract()
@@ -599,11 +591,7 @@ private fun ControlButton(
     tooltipPosition: TooltipAnchorPosition = TooltipAnchorPosition.Above
 ) {
     val description = stringResource(label)
-    TooltipBox(
-        positionProvider = TooltipDefaults.rememberTooltipPositionProvider(tooltipPosition),
-        tooltip = { PlainTooltip { Text(text = description) } },
-        state = rememberTooltipState()
-    ) {
+    ActionTooltip(label = description, position = tooltipPosition) {
         FilledTonalIconButton(onClick = onClick, shapes = IconButtonDefaults.shapes(), modifier = modifier, enabled = enabled) {
             Icon(painter = painterResource(icon), contentDescription = description)
         }
