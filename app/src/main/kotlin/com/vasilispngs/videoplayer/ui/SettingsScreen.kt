@@ -44,7 +44,7 @@ fun SettingsScreen(
         listState = listState,
         barState = barState,
         focus = focus,
-        onCaptionPreferences = { val _ = runCatching { context.startActivity(Intent(Settings.ACTION_CAPTIONING_SETTINGS)) } },
+        onSubtitles = { val _ = runCatching { context.startActivity(Intent(Settings.ACTION_CAPTIONING_SETTINGS)) } },
         onThemeMode = viewModel::setThemeMode,
         snackbarHost = snackbarHost
     )
@@ -56,7 +56,7 @@ internal fun SettingsContent(
     listState: LazyListState,
     barState: TopAppBarState,
     focus: FocusRequester,
-    onCaptionPreferences: () -> Unit,
+    onSubtitles: () -> Unit,
     onThemeMode: (ThemeMode) -> Unit,
     snackbarHost: @Composable () -> Unit = {}
 ) {
@@ -79,13 +79,13 @@ internal fun SettingsContent(
             item(key = "playback", contentType = HEADER) {
                 SectionHeader(text = stringResource(R.string.playback), modifier = Modifier.animateItem(fade, placement, fade))
             }
-            item(key = "caption-preferences", contentType = ROW) {
+            item(key = "subtitles", contentType = ROW) {
                 ValueItem(
-                    title = R.string.caption_preferences,
-                    value = stringResource(R.string.caption_size_and_style),
+                    title = R.string.subtitles,
+                    value = stringResource(R.string.subtitle_size_and_style),
                     index = 0,
                     count = 1,
-                    onClick = onCaptionPreferences,
+                    onClick = onSubtitles,
                     modifier = reveal.modifier.animateItem(fade, placement, fade)
                 )
             }

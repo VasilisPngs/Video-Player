@@ -73,7 +73,7 @@ class AccessibilityTest {
                 listState = rememberLazyListState(),
                 barState = rememberTopAppBarState(),
                 focus = remember { FocusRequester() },
-                onCaptionPreferences = {},
+                onSubtitles = {},
                 onThemeMode = {}
             )
         }
