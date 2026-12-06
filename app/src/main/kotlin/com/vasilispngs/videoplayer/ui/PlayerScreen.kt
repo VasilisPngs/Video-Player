@@ -10,9 +10,11 @@ import androidx.annotation.DrawableRes
 import androidx.annotation.OptIn
 import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.focusable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -51,6 +53,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TooltipAnchorPosition
 import androidx.compose.material3.TooltipBox
 import androidx.compose.material3.TooltipDefaults
+import androidx.compose.material3.WavyProgressIndicatorDefaults
 import androidx.compose.material3.rememberTooltipState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -73,7 +76,9 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.keepScreenOn
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalWindow
@@ -99,6 +104,7 @@ import androidx.media3.ui.PlayerControlView
 import androidx.media3.ui.SubtitleView
 import androidx.media3.ui.compose.ContentFrame
 import androidx.media3.ui.compose.SURFACE_TYPE_SURFACE_VIEW
+import androidx.media3.ui.compose.state.PlayPauseButtonState
 import androidx.media3.ui.compose.state.rememberCuesState
 import androidx.media3.ui.compose.state.rememberErrorState
 import androidx.media3.ui.compose.state.rememberPlayPauseButtonState
@@ -234,10 +240,11 @@ private fun PlayerContent(
     val switching = frameRateNotice != null
     LaunchedEffect(switching) { if (!switching) root.requestFocus() }
 
-    LaunchedEffect(controls, focusControls) {
-        if (controls && focusControls) {
-            playFocus.requestFocus()
-            focusControls = false
+    LaunchedEffect(error != null, next != null) {
+        if (error != null || next != null) {
+            controls = false
+            syncing = false
+            menu = null
         }
     }
 
@@ -258,6 +265,16 @@ private fun PlayerContent(
         modifier = Modifier
             .fillMaxSize()
             .then(if (playing) Modifier.keepScreenOn() else Modifier)
+            .pointerInput(Unit) {
+                detectTapGestures {
+                    if (controls || syncing) {
+                        hide()
+                    } else if (error == null && next == null) {
+                        controls = true
+                        interactions++
+                    }
+                }
+            }
             .onFocusChanged { rootFocused = it.isFocused }
             .focusRequester(root)
             .focusable()
@@ -300,8 +317,11 @@ private fun PlayerContent(
                 Controls(
                     player = player,
                     title = viewModel.uri.fileName,
-                    playing = playing,
+                    playPause = playPause,
                     playFocus = playFocus,
+                    focusControls = focusControls,
+                    onControlsFocused = { focusControls = false },
+                    onInteract = { interactions++ },
                     insets = insets,
                     onAudio = { menu = Menu.Audio },
                     onSubtitles = { menu = Menu.Subtitles }
@@ -395,10 +415,11 @@ private fun PlayerContent(
 private fun Subtitles(player: Player) {
     val context = LocalContext.current
     val view = remember(context) { SubtitleView(context) }
-    val captioning = remember(context) { context.getSystemService(CaptioningManager::class.java) }
-    var style by remember(captioning) { mutableStateOf(captioning.userStyle) }
-    var scale by remember(captioning) { mutableFloatStateOf(captioning.fontScale) }
+    val captioning: CaptioningManager? = remember(context) { context.getSystemService(CaptioningManager::class.java) }
+    var style by remember(captioning) { mutableStateOf(captioning?.userStyle) }
+    var scale by remember(captioning) { mutableFloatStateOf(captioning?.fontScale ?: 1f) }
     DisposableEffect(captioning) {
+        if (captioning == null) return@DisposableEffect onDispose {}
         val listener = object : CaptioningManager.CaptioningChangeListener() {
             override fun onUserStyleChanged(userStyle: CaptioningManager.CaptionStyle) {
                 style = userStyle
@@ -411,30 +432,38 @@ private fun Subtitles(player: Player) {
         captioning.addCaptioningChangeListener(listener)
         onDispose { captioning.removeCaptioningChangeListener(listener) }
     }
+    LaunchedEffect(view, style, scale) {
+        style?.let { view.setStyle(SubtitleStyle.fromCaptionStyle(it)) } ?: view.setUserDefaultStyle()
+        view.setFractionalTextSize(SubtitleView.DEFAULT_TEXT_SIZE_FRACTION * scale)
+    }
     val cues = rememberCuesState(player).cues
     AndroidView(
         factory = { view },
         modifier = Modifier.fillMaxSize(),
-        update = {
-            it.setStyle(SubtitleStyle.fromCaptionStyle(style))
-            it.setFractionalTextSize(SubtitleView.DEFAULT_TEXT_SIZE_FRACTION * scale)
-            it.setCues(cues)
-        }
+        update = { it.setCues(cues) }
     )
 }
 
+@kotlin.OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun BoxScope.Controls(
     player: ExoPlayer,
     title: String,
-    playing: Boolean,
+    playPause: PlayPauseButtonState,
     playFocus: FocusRequester,
+    focusControls: Boolean,
+    onControlsFocused: () -> Unit,
+    onInteract: () -> Unit,
     insets: WindowInsets,
     onAudio: () -> Unit,
     onSubtitles: () -> Unit
 ) {
-    val progress = rememberProgressStateWithTickInterval(player, PROGRESS_TICK_MS)
-    val playPause = rememberPlayPauseButtonState(player)
+    LaunchedEffect(focusControls) {
+        if (focusControls) {
+            playFocus.requestFocus()
+            onControlsFocused()
+        }
+    }
     Scrim(contentDescription = null, modifier = Modifier.matchParentSize(), onClick = null)
     Column(
         modifier = Modifier
@@ -444,54 +473,123 @@ private fun BoxScope.Controls(
         verticalArrangement = Arrangement.spacedBy(ContentMargin)
     ) {
         Text(text = title, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        if (progress.durationMs > 0) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(ContentMargin)) {
-                Text(text = elapsed(progress.currentPositionMs), style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = TABULAR_FIGURES))
-                LinearWavyProgressIndicator(
-                    progress = { progress.currentPositionMs.toFloat() / progress.durationMs },
-                    modifier = Modifier.weight(1f),
-                    amplitude = { if (playing) 1f else 0f }
-                )
-                Text(text = elapsed(progress.durationMs), style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = TABULAR_FIGURES))
-            }
-        }
-        Box(modifier = Modifier.fillMaxWidth()) {
-            Row(
-                modifier = Modifier.align(Alignment.Center),
-                horizontalArrangement = Arrangement.spacedBy(ContentMargin),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                ControlButton(icon = R.drawable.ic_replay_10, label = R.string.rewind, onClick = { player.skip(forward = false) })
-                FilledIconButton(
-                    onClick = playPause::onClick,
-                    shapes = IconButtonDefaults.shapes(IconButtonDefaults.mediumRoundShape, IconButtonDefaults.mediumPressedShape),
-                    modifier = Modifier
-                        .size(IconButtonDefaults.mediumContainerSize())
-                        .focusRequester(playFocus),
-                    enabled = playPause.isEnabled
+        PlaybackProgress(player = player, playing = !playPause.showPlay)
+        Layout(
+            modifier = Modifier.fillMaxWidth(),
+            content = {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(ContentMargin),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(
-                        painter = painterResource(if (playPause.showPlay) R.drawable.ic_play else R.drawable.ic_pause),
-                        contentDescription = stringResource(if (playPause.showPlay) R.string.play else R.string.pause),
-                        modifier = Modifier.size(IconButtonDefaults.mediumIconSize)
+                    ControlButton(
+                        icon = R.drawable.ic_replay_10,
+                        label = R.string.rewind,
+                        onClick = {
+                            onInteract()
+                            player.skip(forward = false)
+                        }
+                    )
+                    val playDescription = stringResource(if (playPause.showPlay) R.string.play else R.string.pause)
+                    TooltipBox(
+                        positionProvider = TooltipDefaults.rememberTooltipPositionProvider(TooltipAnchorPosition.Above),
+                        tooltip = { PlainTooltip { Text(text = playDescription) } },
+                        state = rememberTooltipState()
+                    ) {
+                        FilledIconButton(
+                            onClick = {
+                                onInteract()
+                                playPause.onClick()
+                            },
+                            shapes = IconButtonDefaults.shapes(IconButtonDefaults.mediumRoundShape, IconButtonDefaults.mediumPressedShape),
+                            modifier = Modifier
+                                .size(IconButtonDefaults.mediumContainerSize())
+                                .focusRequester(playFocus),
+                            enabled = playPause.isEnabled
+                        ) {
+                            Icon(
+                                painter = painterResource(if (playPause.showPlay) R.drawable.ic_play else R.drawable.ic_pause),
+                                contentDescription = playDescription,
+                                modifier = Modifier.size(IconButtonDefaults.mediumIconSize)
+                            )
+                        }
+                    }
+                    ControlButton(
+                        icon = R.drawable.ic_forward_10,
+                        label = R.string.fast_forward,
+                        onClick = {
+                            onInteract()
+                            player.skip(forward = true)
+                        }
                     )
                 }
-                ControlButton(icon = R.drawable.ic_forward_10, label = R.string.fast_forward, onClick = { player.skip(forward = true) })
+                Row(horizontalArrangement = Arrangement.spacedBy(SmallSpacing)) {
+                    ControlButton(
+                        icon = R.drawable.ic_audiotrack,
+                        label = R.string.audio,
+                        onClick = {
+                            onInteract()
+                            onAudio()
+                        }
+                    )
+                    ControlButton(
+                        icon = R.drawable.ic_subtitles,
+                        label = R.string.subtitles,
+                        onClick = {
+                            onInteract()
+                            onSubtitles()
+                        }
+                    )
+                }
             }
-            Row(modifier = Modifier.align(Alignment.CenterEnd), horizontalArrangement = Arrangement.spacedBy(SmallSpacing)) {
-                ControlButton(icon = R.drawable.ic_audiotrack, label = R.string.audio, onClick = onAudio)
-                ControlButton(icon = R.drawable.ic_subtitles, label = R.string.subtitles, onClick = onSubtitles)
+        ) { measurables, constraints ->
+            val loose = constraints.copy(minWidth = 0)
+            val center = measurables[0].measure(loose)
+            val trailing = measurables[1].measure(loose)
+            val width = constraints.maxWidth
+            val height = maxOf(center.height, trailing.height)
+            val gap = SmallSpacing.roundToPx()
+            val trailingX = (width - trailing.width).coerceAtLeast(0)
+            val centerX = minOf((width - center.width) / 2, trailingX - gap - center.width).coerceAtLeast(0)
+            layout(width, height) {
+                center.placeRelative(centerX, (height - center.height) / 2)
+                trailing.placeRelative(trailingX, (height - trailing.height) / 2)
             }
         }
     }
 }
 
-@kotlin.OptIn(ExperimentalMaterial3Api::class)
+@kotlin.OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun ControlButton(@DrawableRes icon: Int, @StringRes label: Int, onClick: () -> Unit, modifier: Modifier = Modifier) {
+private fun PlaybackProgress(player: Player, playing: Boolean) {
+    val progress = rememberProgressStateWithTickInterval(player, PROGRESS_TICK_MS)
+    if (progress.durationMs <= 0) return
+    val animatedProgress by animateFloatAsState(
+        targetValue = (progress.currentPositionMs.toFloat() / progress.durationMs).coerceIn(0f, 1f),
+        animationSpec = WavyProgressIndicatorDefaults.ProgressAnimationSpec
+    )
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(ContentMargin)) {
+        Text(text = elapsed(progress.currentPositionMs), style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = TABULAR_FIGURES))
+        LinearWavyProgressIndicator(
+            progress = { animatedProgress },
+            modifier = Modifier.weight(1f),
+            amplitude = { if (playing) WavyProgressIndicatorDefaults.indicatorAmplitude(it) else 0f }
+        )
+        Text(text = elapsed(progress.durationMs), style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = TABULAR_FIGURES))
+    }
+}
+
+@kotlin.OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun ControlButton(
+    @DrawableRes icon: Int,
+    @StringRes label: Int,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    tooltipPosition: TooltipAnchorPosition = TooltipAnchorPosition.Above
+) {
     val description = stringResource(label)
     TooltipBox(
-        positionProvider = TooltipDefaults.rememberTooltipPositionProvider(TooltipAnchorPosition.Below),
+        positionProvider = TooltipDefaults.rememberTooltipPositionProvider(tooltipPosition),
         tooltip = { PlainTooltip { Text(text = description) } },
         state = rememberTooltipState()
     ) {
@@ -501,12 +599,18 @@ private fun ControlButton(@DrawableRes icon: Int, @StringRes label: Int, onClick
     }
 }
 
+@kotlin.OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun SubtitleSync(delayMs: Long, onShift: (later: Boolean) -> Unit, modifier: Modifier = Modifier) {
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { focus.requestFocus() }
     HorizontalFloatingToolbar(expanded = true, modifier = modifier) {
-        ControlButton(icon = R.drawable.ic_remove, label = R.string.subtitle_sync_earlier, onClick = { onShift(false) })
+        ControlButton(
+            icon = R.drawable.ic_remove,
+            label = R.string.subtitle_sync_earlier,
+            onClick = { onShift(false) },
+            tooltipPosition = TooltipAnchorPosition.Below
+        )
         Column(
             modifier = Modifier.padding(horizontal = ContentMargin),
             horizontalAlignment = Alignment.CenterHorizontally
@@ -521,7 +625,8 @@ private fun SubtitleSync(delayMs: Long, onShift: (later: Boolean) -> Unit, modif
             icon = R.drawable.ic_add,
             label = R.string.subtitle_sync_later,
             onClick = { onShift(true) },
-            modifier = Modifier.focusRequester(focus)
+            modifier = Modifier.focusRequester(focus),
+            tooltipPosition = TooltipAnchorPosition.Below
         )
     }
 }
