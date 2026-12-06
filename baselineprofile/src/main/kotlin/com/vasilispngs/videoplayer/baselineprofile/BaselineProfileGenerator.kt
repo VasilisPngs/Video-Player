@@ -36,9 +36,9 @@ class BaselineProfileGenerator {
         pressHome()
         startActivityAndWait()
         uiAutomator {
-            onElement { textAsString() == "Ρυθμίσεις" }.click()
-            onElement { textAsString() == "Θέμα" }.click()
-            onElement { textAsString() == "Ακύρωση" }.click()
+            onElement { textAsString() == "Settings" }.click()
+            onElement { textAsString() == "Theme" }.click()
+            onElement { textAsString() == "Cancel" }.click()
             pressBack()
         }
     }

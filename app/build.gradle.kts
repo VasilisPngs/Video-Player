@@ -31,7 +31,7 @@ android {
     }
 
     androidResources {
-        localeFilters += "el"
+        localeFilters += "en"
     }
 
     val releaseKeystore = rootProject.file("release.keystore")

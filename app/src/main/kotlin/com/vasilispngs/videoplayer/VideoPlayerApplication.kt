@@ -24,7 +24,7 @@ class VideoPlayerApplication : Application() {
         super.onCreate()
         ComposeMaterial3Flags.isSnackbarStylingFixEnabled = true
         getSystemService(LocaleManager::class.java).run {
-            if (applicationLocales.isEmpty) applicationLocales = LocaleList.forLanguageTags(GREEK_LOCALE)
+            if (!applicationLocales.isEmpty) applicationLocales = LocaleList.getEmptyLocaleList()
         }
     }
 }
@@ -43,5 +43,3 @@ class AppContainer(context: Context) {
 
 val Context.appContainer: AppContainer
     get() = (applicationContext as VideoPlayerApplication).container
-
-private const val GREEK_LOCALE = "el"
