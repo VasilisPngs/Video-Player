@@ -97,7 +97,6 @@ import androidx.media3.common.Tracks
 import androidx.media3.common.text.SubtitleStyle
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.common.util.Util
-import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.session.MediaSession
 import androidx.media3.ui.DefaultTrackNameProvider
 import androidx.media3.ui.PlayerControlView
@@ -105,10 +104,14 @@ import androidx.media3.ui.SubtitleView
 import androidx.media3.ui.compose.ContentFrame
 import androidx.media3.ui.compose.SURFACE_TYPE_SURFACE_VIEW
 import androidx.media3.ui.compose.state.PlayPauseButtonState
+import androidx.media3.ui.compose.state.SeekBackButtonState
+import androidx.media3.ui.compose.state.SeekForwardButtonState
 import androidx.media3.ui.compose.state.rememberCuesState
 import androidx.media3.ui.compose.state.rememberErrorState
 import androidx.media3.ui.compose.state.rememberPlayPauseButtonState
 import androidx.media3.ui.compose.state.rememberProgressStateWithTickInterval
+import androidx.media3.ui.compose.state.rememberSeekBackButtonState
+import androidx.media3.ui.compose.state.rememberSeekForwardButtonState
 import androidx.navigationevent.NavigationEventInfo
 import androidx.navigationevent.compose.NavigationBackHandler
 import androidx.navigationevent.compose.rememberNavigationEventState
@@ -120,7 +123,6 @@ import com.vasilispngs.videoplayer.player.buildPlayer
 import com.vasilispngs.videoplayer.player.matchFrameRate
 import com.vasilispngs.videoplayer.player.selectAudio
 import com.vasilispngs.videoplayer.player.selectText
-import com.vasilispngs.videoplayer.player.skip
 import com.vasilispngs.videoplayer.player.text
 import com.vasilispngs.videoplayer.ui.theme.VideoPlayerTheme
 import kotlinx.coroutines.CompletableDeferred
@@ -140,7 +142,7 @@ fun PlayerScreen(viewModel: PlayerViewModel, onExit: () -> Unit, onNext: (Uri) -
     val window = LocalWindow.current
     val displayManager = remember(context) { context.getSystemService(DisplayManager::class.java) }
     val scope = rememberCoroutineScope()
-    var player by remember { mutableStateOf<ExoPlayer?>(null) }
+    var player by remember { mutableStateOf<Player?>(null) }
     var frameRateNotice by remember { mutableStateOf<CompletableDeferred<Unit>?>(null) }
     val failure by viewModel.failure.collectAsStateWithLifecycle()
 
@@ -195,7 +197,7 @@ private fun overlayInsets(): WindowInsets = if (isTelevision()) {
 @kotlin.OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun PlayerContent(
-    player: ExoPlayer,
+    player: Player,
     viewModel: PlayerViewModel,
     frameRateNotice: CompletableDeferred<Unit>?,
     onExit: () -> Unit,
@@ -203,6 +205,8 @@ private fun PlayerContent(
 ) {
     val subtitleDelay by viewModel.subtitleDelayMs.collectAsStateWithLifecycle()
     val playPause = rememberPlayPauseButtonState(player)
+    val seekBack = rememberSeekBackButtonState(player)
+    val seekForward = rememberSeekForwardButtonState(player)
     val error = rememberErrorState(player).error
     val exit by rememberUpdatedState(onExit)
     val insets = overlayInsets()
@@ -288,7 +292,7 @@ private fun PlayerContent(
                         controls = !player.playWhenReady
                     }
                     Key.DirectionLeft, Key.DirectionRight -> {
-                        player.skip(forward = event.key == Key.DirectionRight)
+                        if (event.key == Key.DirectionLeft) seekBack.onClick() else seekForward.onClick()
                         controls = true
                     }
                     Key.DirectionUp, Key.DirectionDown -> {
@@ -318,6 +322,8 @@ private fun PlayerContent(
                     player = player,
                     title = viewModel.uri.fileName,
                     playPause = playPause,
+                    seekBack = seekBack,
+                    seekForward = seekForward,
                     playFocus = playFocus,
                     focusControls = focusControls,
                     onControlsFocused = { focusControls = false },
@@ -447,9 +453,11 @@ private fun Subtitles(player: Player) {
 @kotlin.OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun BoxScope.Controls(
-    player: ExoPlayer,
+    player: Player,
     title: String,
     playPause: PlayPauseButtonState,
+    seekBack: SeekBackButtonState,
+    seekForward: SeekForwardButtonState,
     playFocus: FocusRequester,
     focusControls: Boolean,
     onControlsFocused: () -> Unit,
@@ -486,8 +494,9 @@ private fun BoxScope.Controls(
                         label = R.string.rewind,
                         onClick = {
                             onInteract()
-                            player.skip(forward = false)
-                        }
+                            seekBack.onClick()
+                        },
+                        enabled = seekBack.isEnabled
                     )
                     val playDescription = stringResource(if (playPause.showPlay) R.string.play else R.string.pause)
                     TooltipBox(
@@ -518,8 +527,9 @@ private fun BoxScope.Controls(
                         label = R.string.fast_forward,
                         onClick = {
                             onInteract()
-                            player.skip(forward = true)
-                        }
+                            seekForward.onClick()
+                        },
+                        enabled = seekForward.isEnabled
                     )
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(SmallSpacing)) {
@@ -585,6 +595,7 @@ private fun ControlButton(
     @StringRes label: Int,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    enabled: Boolean = true,
     tooltipPosition: TooltipAnchorPosition = TooltipAnchorPosition.Above
 ) {
     val description = stringResource(label)
@@ -593,7 +604,7 @@ private fun ControlButton(
         tooltip = { PlainTooltip { Text(text = description) } },
         state = rememberTooltipState()
     ) {
-        FilledTonalIconButton(onClick = onClick, shapes = IconButtonDefaults.shapes(), modifier = modifier) {
+        FilledTonalIconButton(onClick = onClick, shapes = IconButtonDefaults.shapes(), modifier = modifier, enabled = enabled) {
             Icon(painter = painterResource(icon), contentDescription = description)
         }
     }

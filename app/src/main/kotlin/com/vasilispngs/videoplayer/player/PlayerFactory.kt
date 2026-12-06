@@ -3,7 +3,6 @@
 package com.vasilispngs.videoplayer.player
 
 import android.content.Context
-import android.content.pm.PackageManager
 import android.os.Handler
 import android.os.Looper
 import androidx.annotation.OptIn
@@ -33,13 +32,11 @@ import androidx.media3.extractor.DefaultExtractorsFactory
 import androidx.media3.extractor.text.CharsetDetector
 import androidx.media3.extractor.text.DefaultSubtitleParserFactory
 import androidx.media3.extractor.ts.DefaultTsPayloadReaderFactory
-import androidx.media3.extractor.ts.TsExtractor
 import com.sigpwned.chardet4j.Chardet
 import java.nio.charset.Charset
 import kotlin.jvm.optionals.getOrNull
 
 private const val SEEK_INCREMENT_MS = 10_000L
-private const val TS_TIMESTAMP_SEARCH_PACKETS = 1500
 private const val REWIND_WINDOW_US = 300_000_000L
 
 class SubtitleDelay {
@@ -56,7 +53,6 @@ class SubtitleDelay {
 internal fun buildPlayer(context: Context, delay: SubtitleDelay): ExoPlayer {
     val extractors = DefaultExtractorsFactory()
         .setTsExtractorFlags(DefaultTsPayloadReaderFactory.FLAG_ENABLE_HDMV_DTS_AUDIO_STREAMS)
-        .setTsExtractorTimestampSearchBytes(TS_TIMESTAMP_SEARCH_PACKETS * TsExtractor.TS_PACKET_SIZE)
     val mediaSources = DefaultMediaSourceFactory(context, extractors).setSubtitleParserFactory(DefaultSubtitleParserFactory(SubtitleCharsetDetector))
     val tracks = DefaultTrackSelector(
         context,
@@ -68,13 +64,14 @@ internal fun buildPlayer(context: Context, delay: SubtitleDelay): ExoPlayer {
     val renderers = PlayerRenderersFactory(context, delay)
     val player = ExoPlayer.Builder(context, renderers, mediaSources)
         .setTrackSelector(tracks)
+        .setSeekParameters(SeekParameters.CLOSEST_SYNC)
         .setSeekBackIncrementMs(SEEK_INCREMENT_MS)
         .setSeekForwardIncrementMs(SEEK_INCREMENT_MS)
         .setAudioAttributes(
             AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(),
             true
         )
-        .setHandleAudioBecomingNoisy(!context.packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK))
+        .setHandleAudioBecomingNoisy(true)
         .setVideoChangeFrameRateStrategy(C.VIDEO_CHANGE_FRAME_RATE_STRATEGY_OFF)
         .build()
     delay.onChanged = {
@@ -87,11 +84,6 @@ internal fun buildPlayer(context: Context, delay: SubtitleDelay): ExoPlayer {
         if (Thread.currentThread() === looper.thread) notify() else Handler(looper).post(notify)
     }
     return player
-}
-
-internal fun ExoPlayer.skip(forward: Boolean) {
-    setSeekParameters(if (forward) SeekParameters.NEXT_SYNC else SeekParameters.PREVIOUS_SYNC)
-    if (forward) seekForward() else seekBack()
 }
 
 private class PlayerRenderersFactory(context: Context, private val delay: SubtitleDelay) : DefaultRenderersFactory(context) {
