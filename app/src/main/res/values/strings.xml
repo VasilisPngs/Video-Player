@@ -18,13 +18,6 @@
     <string name="all_files_access_command" translatable="false">adb shell appops set --uid %1$s MANAGE_EXTERNAL_STORAGE allow</string>
     <string name="folder_empty">Folder is empty</string>
     <string name="folder_failed">Couldn\'t open folder</string>
-    <string name="delete">Delete</string>
-    <string name="delete_named">Delete %1$s</string>
-    <string name="delete_title">Delete permanently?</string>
-    <string name="delete_message">%1$s will be permanently deleted. This can\'t be undone.</string>
-    <string name="delete_message_subtitles">%1$s and its subtitles will be permanently deleted. This can\'t be undone.</string>
-    <string name="delete_folder_message">%1$s and all its contents will be permanently deleted. This can\'t be undone.</string>
-    <string name="delete_failed">Couldn\'t delete</string>
     <string name="playback">Playback</string>
     <string name="subtitle_size_and_style">Size and style</string>
     <string name="subtitles_off">Off</string>

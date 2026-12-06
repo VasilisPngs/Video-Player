@@ -156,11 +156,8 @@ class AccessibilityTest {
         FolderContent(
             title = "SanDisk",
             listing = listing,
-            deleteFailure = null,
             thumbnails = thumbnails,
             onOpen = {},
-            onDelete = {},
-            onDeleteFailureShown = {},
             onBack = {}
         )
     }

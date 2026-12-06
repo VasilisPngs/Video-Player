@@ -1,11 +1,8 @@
 package com.vasilispngs.videoplayer.data
 
 import android.net.Uri
-import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertThrows
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
@@ -13,7 +10,6 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import java.io.File
-import java.io.IOException
 
 @RunWith(RobolectricTestRunner::class)
 class LibraryTest {
@@ -74,35 +70,6 @@ class LibraryTest {
 
         assertEquals(listOf("Extras", "Movie 2.el.srt", "Movie 2.mkv", "Movie 2.nfo", "Movie 10.mkv"), entries.map(Entry::name))
         assertEquals(listOf(Kind.Folder, Kind.File, Kind.Video, Kind.File, Kind.Video), entries.map(Entry::kind))
-    }
-
-    @Test
-    fun `deletes a file from the drive and accepts one that is already gone`() = runTest {
-        val video = folder.newFile("Movie.mkv")
-
-        library.delete(Uri.fromFile(video))
-        library.delete(Uri.fromFile(video))
-
-        assertFalse(video.exists())
-    }
-
-    @Test
-    fun `deletes a folder with everything in it`() = runTest {
-        val season = folder.newFolder("Season 1")
-        File(season, "S01E01.mkv").createNewFile()
-        File(season, "S01E01.el.srt").createNewFile()
-        File(File(season, "Extras").apply { mkdir() }, "Making of.mkv").createNewFile()
-
-        library.delete(Uri.fromFile(season))
-
-        assertFalse(season.exists())
-    }
-
-    @Test
-    fun `fails when the file is still there after the delete`() {
-        assertThrows(IOException::class.java) {
-            runBlocking { library.delete(Uri.fromFile(File("/proc/self/status"))) }
-        }
     }
 
     @Test

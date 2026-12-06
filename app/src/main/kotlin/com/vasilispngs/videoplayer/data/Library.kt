@@ -17,8 +17,6 @@ import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.IOException
-import java.nio.channels.FileChannel
-import java.nio.file.StandardOpenOption
 
 enum class Kind { Folder, Video, File }
 
@@ -83,20 +81,6 @@ class Library(private val context: Context) {
 
     suspend fun size(uri: Uri): Long = withContext(Dispatchers.IO) { uri.toFile().length() }
 
-    suspend fun delete(uri: Uri, onDeleted: suspend (Uri) -> Unit = {}) = withContext(Dispatchers.IO) {
-        val target = uri.toFile()
-        val videos = if (target.isDirectory) {
-            target.walk().filter { it.isFile && kindOf(it.name, directory = false) == Kind.Video }.toList()
-        } else {
-            emptyList()
-        }
-        target.deleteRecursively()
-        if (target.exists()) {
-            videos.filterNot(File::exists).forEach { onDeleted(Uri.fromFile(it)) }
-            throw target.walk().firstOrNull(File::isFile)?.writeFailure() ?: IOException(target.path)
-        }
-    }
-
     suspend fun head(uri: Uri, bytes: Int): ByteArray = withContext(Dispatchers.IO) {
         uri.toFile().inputStream().use { it.readNBytes(bytes) }
     }
@@ -106,13 +90,6 @@ class Library(private val context: Context) {
         val root = directory ?: return null
         return Volume(getDescription(context), Uri.fromFile(root))
     }
-}
-
-private fun File.writeFailure(): IOException? = try {
-    FileChannel.open(toPath(), StandardOpenOption.WRITE).close()
-    null
-} catch (exception: IOException) {
-    exception
 }
 
 val Uri.parent: Uri

@@ -272,7 +272,6 @@ private fun Library(
     val topLevel = if (current == Screen.Settings) Screen.Settings else Screen.Home
     val selfUpdate by viewModel.selfUpdate.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
-    var transientMessage by remember { mutableStateOf<String?>(null) }
     val context = LocalContext.current
     val activity = LocalActivity.current
     val resources = LocalResources.current
@@ -296,16 +295,8 @@ private fun Library(
     val coroutineScope = rememberCoroutineScope()
     var tabSwitch by remember { mutableStateOf(false) }
 
-    transientMessage?.let { message ->
-        LaunchedEffect(message) {
-            snackbarHostState.showSnackbar(message)
-            transientMessage = null
-        }
-    }
-
-    val hasMessage = transientMessage != null
-    LaunchedEffect(selfUpdate, hasMessage) {
-        if (hasMessage || selfUpdate == SelfUpdate.Idle) return@LaunchedEffect
+    LaunchedEffect(selfUpdate) {
+        if (selfUpdate == SelfUpdate.Idle) return@LaunchedEffect
         val result = when (val status = selfUpdate) {
             SelfUpdate.Available -> snackbarHostState.showSnackbar(
                 message = resources.getString(R.string.self_update_available),
@@ -448,7 +439,7 @@ private fun Library(
                     )
                 }
                 entry<Screen.Folder> { key ->
-                    val folder = viewModel { FolderViewModel(key.uri.toUri(), container.library, container.playback, container.scope) }
+                    val folder = viewModel { FolderViewModel(key.uri.toUri(), container.library) }
                     FolderScreen(
                         title = key.title,
                         viewModel = folder,
@@ -462,7 +453,6 @@ private fun Library(
                                 SnackbarHost(hostState = snackbarHostState, modifier = Modifier.focusRequester(snackbarFocus))
                             }
                         },
-                        onShowMessage = { transientMessage = it },
                         onFocusContent = { folderHasContent = it }
                     )
                 }

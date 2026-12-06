@@ -8,49 +8,27 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SegmentedListItem
-import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusRestorer
-import androidx.compose.ui.input.InputMode
-import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.platform.LocalInputModeManager
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.vasilispngs.videoplayer.R
 import com.vasilispngs.videoplayer.data.Entry
-import com.vasilispngs.videoplayer.data.ErrorCode
 import com.vasilispngs.videoplayer.data.Kind
 import com.vasilispngs.videoplayer.data.Thumbnails
-import com.vasilispngs.videoplayer.player.subtitlesOf
 
 @Composable
 fun FolderScreen(
@@ -61,25 +39,19 @@ fun FolderScreen(
     onBack: () -> Unit,
     snackbarFocus: FocusRequester? = null,
     snackbarAction: Boolean = false,
-    snackbarHost: (@Composable () -> Unit)? = null,
-    onShowMessage: ((String) -> Unit)? = null,
+    snackbarHost: @Composable () -> Unit = {},
     onFocusContent: (Boolean) -> Unit = {}
 ) {
     val listing by viewModel.listing.collectAsStateWithLifecycle()
-    val deleteFailure by viewModel.deleteFailure.collectAsStateWithLifecycle()
     FolderContent(
         title = title,
         listing = listing,
-        deleteFailure = deleteFailure,
         thumbnails = thumbnails,
         onOpen = onOpen,
-        onDelete = viewModel::delete,
-        onDeleteFailureShown = viewModel::deleteFailureShown,
         onBack = onBack,
         snackbarFocus = snackbarFocus,
         snackbarAction = snackbarAction,
         snackbarHost = snackbarHost,
-        onShowMessage = onShowMessage,
         onFocusContent = onFocusContent
     )
 }
@@ -89,16 +61,12 @@ fun FolderScreen(
 internal fun FolderContent(
     title: String,
     listing: Listing,
-    deleteFailure: ErrorCode?,
     thumbnails: Thumbnails,
     onOpen: (Screen) -> Unit,
-    onDelete: (Entry) -> Unit,
-    onDeleteFailureShown: () -> Unit,
     onBack: () -> Unit,
     snackbarFocus: FocusRequester? = null,
     snackbarAction: Boolean = false,
-    snackbarHost: (@Composable () -> Unit)? = null,
-    onShowMessage: ((String) -> Unit)? = null,
+    snackbarHost: @Composable () -> Unit = {},
     onFocusContent: (Boolean) -> Unit = {}
 ) {
     val entries = (listing as? Listing.Loaded)?.entries
@@ -107,38 +75,7 @@ internal fun FolderContent(
     val focus = rememberInitialFocus(hasContent)
     val listState = rememberLazyListState()
     val thumbnailSize = rememberThumbnailSize()
-    val fallbackHostState = remember { SnackbarHostState() }
-    val focusManager = LocalFocusManager.current
     val motion = MaterialTheme.motionScheme
-    var deleting by rememberSaveable { mutableStateOf<String?>(null) }
-
-    deleteFailure?.let { code ->
-        val message = stringResource(R.string.delete_failed).withCode(code)
-        LaunchedEffect(code, message) {
-            if (onShowMessage != null) {
-                onShowMessage(message)
-            } else {
-                fallbackHostState.showSnackbar(message)
-            }
-            onDeleteFailureShown()
-        }
-    }
-
-    entries?.firstOrNull { it.uri.toString() == deleting }?.let { target ->
-        DeleteDialog(
-            message = when {
-                target.kind == Kind.Folder -> stringResource(R.string.delete_folder_message, target.name)
-                entries.subtitlesOf(target.name).isNotEmpty() -> stringResource(R.string.delete_message_subtitles, target.name)
-                else -> stringResource(R.string.delete_message, target.name)
-            },
-            onDismiss = { deleting = null },
-            onDelete = {
-                deleting = null
-                val _ = focusManager.moveFocus(FocusDirection.Down) || focusManager.moveFocus(FocusDirection.Up)
-                onDelete(target)
-            }
-        )
-    }
 
     ListScreen(
         title = title,
@@ -148,7 +85,7 @@ internal fun FolderContent(
         hasContent = hasContent,
         snackbarFocus = snackbarFocus,
         snackbarAction = snackbarAction,
-        snackbarHost = snackbarHost ?: { SnackbarHost(hostState = fallbackHostState) }
+        snackbarHost = snackbarHost
     ) { contentPadding, nestedScroll, reveal ->
         when (val current = listing) {
             Listing.Loading -> Box(
@@ -195,11 +132,6 @@ internal fun FolderContent(
                             }
                             Kind.File -> null
                         },
-                        onDelete = if (entry.kind == Kind.File) {
-                            null
-                        } else {
-                            { deleting = entry.uri.toString() }
-                        },
                         modifier = Modifier
                             .animateItem(
                                 fadeInSpec = motion.defaultEffectsSpec(),
@@ -214,7 +146,6 @@ internal fun FolderContent(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun EntryItem(
     entry: Entry,
@@ -223,7 +154,6 @@ private fun EntryItem(
     thumbnails: Thumbnails,
     thumbnailSize: Size,
     onClick: (() -> Unit)?,
-    onDelete: (() -> Unit)?,
     modifier: Modifier
 ) {
     val leading = @Composable {
@@ -240,24 +170,12 @@ private fun EntryItem(
     }
     val name = @Composable { Text(text = entry.name) }
     if (onClick != null) {
-        val deleteLabel = stringResource(R.string.delete_named, entry.name)
         SegmentedListItem(
             onClick = onClick,
             shapes = ListItemDefaults.segmentedShapes(index, count),
             modifier = modifier,
             colors = listItemColors(),
             leadingContent = leading,
-            trailingContent = onDelete?.let { remove ->
-                {
-                    ActionTooltip(label = deleteLabel) {
-                        IconButton(onClick = remove, shapes = IconButtonDefaults.shapes()) {
-                            Icon(painter = painterResource(R.drawable.ic_delete), contentDescription = deleteLabel)
-                        }
-                    }
-                }
-            },
-            onLongClick = onDelete,
-            onLongClickLabel = onDelete?.let { stringResource(R.string.delete) },
             content = name
         )
     } else {
@@ -269,33 +187,4 @@ private fun EntryItem(
             content = name
         )
     }
-}
-
-@Composable
-private fun DeleteDialog(message: String, onDismiss: () -> Unit, onDelete: () -> Unit) {
-    val parentInput = LocalInputModeManager.current
-    val focus = remember { FocusRequester() }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        confirmButton = {
-            val dialogInput = LocalInputModeManager.current
-            TextButton(onClick = onDelete, shapes = ButtonDefaults.shapes()) {
-                Text(text = stringResource(R.string.delete))
-            }
-            LaunchedEffect(Unit) {
-                if (parentInput.inputMode == InputMode.Keyboard || dialogInput.inputMode == InputMode.Keyboard) {
-                    focus.requestFocus()
-                }
-            }
-        },
-        modifier = Modifier.onPreviewKeyEvent { it.nativeKeyEvent.repeatCount > 0 },
-        dismissButton = {
-            TextButton(onClick = onDismiss, shapes = ButtonDefaults.shapes(), modifier = Modifier.focusRequester(focus)) {
-                Text(text = stringResource(R.string.cancel))
-            }
-        },
-        title = { Text(text = stringResource(R.string.delete_title)) },
-        text = { Text(text = message) },
-        properties = dialogProperties()
-    )
 }
