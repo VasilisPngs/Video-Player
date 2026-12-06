@@ -33,10 +33,11 @@
     <string name="theme_dark">Σκούρο</string>
     <string name="updates">Ενημερώσεις</string>
     <string name="self_update_available">Διαθέσιμη ενημέρωση</string>
-    <string name="self_update_install">Λήψη και εγκατάσταση</string>
-    <string name="self_update_downloading">Λήψη • %1$d%%</string>
+    <string name="self_update_install">Εγκατάσταση</string>
+    <string name="self_update_downloading">Λήψη ενημέρωσης…</string>
     <string name="self_update_installing">Εγκατάσταση…</string>
-    <string name="self_update_failed">Δεν ήταν δυνατή η ενημέρωση. Δοκιμάστε ξανά.</string>
+    <string name="self_update_failed">Δεν ήταν δυνατή η ενημέρωση</string>
+    <string name="try_again">Δοκιμή ξανά</string>
     <string name="app_updated">Η εφαρμογή ενημερώθηκε</string>
     <string name="play">Αναπαραγωγή</string>
     <string name="pause">Παύση</string>

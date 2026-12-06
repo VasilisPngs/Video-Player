@@ -55,7 +55,8 @@ fun HomeScreen(
     barState: TopAppBarState,
     focus: FocusRequester,
     focusOnOpen: Boolean,
-    onOpen: (Screen) -> Unit
+    onOpen: (Screen) -> Unit,
+    snackbarHost: @Composable () -> Unit = {}
 ) {
     val volumes by viewModel.volumes.collectAsStateWithLifecycle()
     val inProgress by viewModel.inProgress.collectAsStateWithLifecycle()
@@ -75,7 +76,8 @@ fun HomeScreen(
         barState = barState,
         focus = focus,
         focusOnOpen = focusOnOpen,
-        onOpen = onOpen
+        onOpen = onOpen,
+        snackbarHost = snackbarHost
     )
 }
 
@@ -90,7 +92,8 @@ internal fun HomeContent(
     barState: TopAppBarState,
     focus: FocusRequester,
     focusOnOpen: Boolean,
-    onOpen: (Screen) -> Unit
+    onOpen: (Screen) -> Unit,
+    snackbarHost: @Composable () -> Unit = {}
 ) {
     val loaded = volumes != null && inProgress != null
     val progress = inProgress.orEmpty()
@@ -106,7 +109,7 @@ internal fun HomeContent(
 
     ReportDrawnWhen { loaded }
 
-    ListScreen(title = stringResource(R.string.home), focus = focus, onBack = null, listState = listState, barState = barState) { contentPadding, nestedScroll, reveal ->
+    ListScreen(title = stringResource(R.string.home), focus = focus, onBack = null, listState = listState, barState = barState, snackbarHost = snackbarHost) { contentPadding, nestedScroll, reveal ->
         if (empty) {
             EmptyState(symbol = R.drawable.ic_usb, title = stringResource(R.string.usb_empty), contentPadding = contentPadding)
         } else {

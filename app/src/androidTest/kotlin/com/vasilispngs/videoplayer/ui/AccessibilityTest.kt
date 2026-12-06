@@ -3,13 +3,18 @@ package com.vasilispngs.videoplayer.ui
 import androidx.activity.ComponentActivity
 import androidx.annotation.StringRes
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.rememberTopAppBarState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.accessibility.enableAccessibilityChecks
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
@@ -23,7 +28,6 @@ import com.vasilispngs.videoplayer.data.Entry
 import com.vasilispngs.videoplayer.data.ErrorCode
 import com.vasilispngs.videoplayer.data.Kind
 import com.vasilispngs.videoplayer.data.Playback
-import com.vasilispngs.videoplayer.data.SelfUpdate
 import com.vasilispngs.videoplayer.data.ThemeMode
 import com.vasilispngs.videoplayer.data.Thumbnails
 import com.vasilispngs.videoplayer.data.Volume
@@ -66,17 +70,44 @@ class AccessibilityTest {
         show {
             SettingsContent(
                 themeMode = ThemeMode.System,
-                selfUpdate = SelfUpdate.Downloading(DOWNLOADED),
                 listState = rememberLazyListState(),
                 barState = rememberTopAppBarState(),
                 focus = remember { FocusRequester() },
-                onUpdateApp = {},
                 onCaptionPreferences = {},
                 onThemeMode = {}
             )
         }
         checkLightAndDark()
         compose.onNodeWithText(string(R.string.theme)).performClick()
+        checkLightAndDark()
+    }
+
+    @Test
+    fun appUpdateAvailable() {
+        show {
+            val snackbarHostState = remember { SnackbarHostState() }
+            LaunchedEffect(Unit) {
+                snackbarHostState.showSnackbar(
+                    message = string(R.string.self_update_available),
+                    actionLabel = string(R.string.self_update_install),
+                    duration = SnackbarDuration.Indefinite
+                )
+            }
+            HomeContent(
+                volumes = listOf(Volume("SanDisk", "file:///storage/usb".toUri())),
+                inProgress = emptyList(),
+                allFiles = true,
+                onAllFiles = {},
+                thumbnails = thumbnails,
+                listState = rememberLazyListState(),
+                barState = rememberTopAppBarState(),
+                focus = remember { FocusRequester() },
+                focusOnOpen = true,
+                onOpen = {},
+                snackbarHost = { SnackbarHost(hostState = snackbarHostState) }
+            )
+        }
+        compose.onNodeWithText(string(R.string.self_update_install)).assertIsDisplayed()
         checkLightAndDark()
     }
 
@@ -150,7 +181,6 @@ class AccessibilityTest {
     private fun string(@StringRes id: Int): String = compose.activity.getString(id)
 
     private companion object {
-        const val DOWNLOADED = 0.4f
         const val SIZE = 4_000_000_000L
         const val POSITION = 1_800_000L
         const val DURATION = 7_200_000L

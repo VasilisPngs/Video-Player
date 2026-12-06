@@ -47,7 +47,15 @@ import com.vasilispngs.videoplayer.data.Thumbnails
 import com.vasilispngs.videoplayer.player.subtitlesOf
 
 @Composable
-fun FolderScreen(title: String, viewModel: FolderViewModel, thumbnails: Thumbnails, onOpen: (Screen) -> Unit, onBack: () -> Unit) {
+fun FolderScreen(
+    title: String,
+    viewModel: FolderViewModel,
+    thumbnails: Thumbnails,
+    onOpen: (Screen) -> Unit,
+    onBack: () -> Unit,
+    snackbarHost: (@Composable () -> Unit)? = null,
+    onShowMessage: ((String) -> Unit)? = null
+) {
     val listing by viewModel.listing.collectAsStateWithLifecycle()
     val deleteFailure by viewModel.deleteFailure.collectAsStateWithLifecycle()
     FolderContent(
@@ -58,7 +66,9 @@ fun FolderScreen(title: String, viewModel: FolderViewModel, thumbnails: Thumbnai
         onOpen = onOpen,
         onDelete = viewModel::delete,
         onDeleteFailureShown = viewModel::deleteFailureShown,
-        onBack = onBack
+        onBack = onBack,
+        snackbarHost = snackbarHost,
+        onShowMessage = onShowMessage
     )
 }
 
@@ -72,13 +82,15 @@ internal fun FolderContent(
     onOpen: (Screen) -> Unit,
     onDelete: (Entry) -> Unit,
     onDeleteFailureShown: () -> Unit,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    snackbarHost: (@Composable () -> Unit)? = null,
+    onShowMessage: ((String) -> Unit)? = null
 ) {
     val entries = (listing as? Listing.Loaded)?.entries
     val focus = rememberInitialFocus(!entries.isNullOrEmpty())
     val listState = rememberLazyListState()
     val thumbnailSize = rememberThumbnailSize()
-    val snackbarHostState = remember { SnackbarHostState() }
+    val fallbackHostState = remember { SnackbarHostState() }
     val focusManager = LocalFocusManager.current
     val motion = MaterialTheme.motionScheme
     var deleting by rememberSaveable { mutableStateOf<String?>(null) }
@@ -86,7 +98,11 @@ internal fun FolderContent(
     deleteFailure?.let { code ->
         val message = stringResource(R.string.delete_failed).withCode(code)
         LaunchedEffect(code, message) {
-            snackbarHostState.showSnackbar(message)
+            if (onShowMessage != null) {
+                onShowMessage(message)
+            } else {
+                fallbackHostState.showSnackbar(message)
+            }
             onDeleteFailureShown()
         }
     }
@@ -107,7 +123,13 @@ internal fun FolderContent(
         )
     }
 
-    ListScreen(title = title, focus = focus, onBack = onBack, listState = listState, snackbarHost = { SnackbarHost(hostState = snackbarHostState) }) { contentPadding, nestedScroll, reveal ->
+    ListScreen(
+        title = title,
+        focus = focus,
+        onBack = onBack,
+        listState = listState,
+        snackbarHost = snackbarHost ?: { SnackbarHost(hostState = fallbackHostState) }
+    ) { contentPadding, nestedScroll, reveal ->
         when (val current = listing) {
             Listing.Loading -> Box(
                 modifier = Modifier

@@ -1,6 +1,13 @@
 package com.vasilispngs.videoplayer.ui
 
+import android.Manifest
+import android.app.Activity
+import android.content.Context
 import android.content.pm.PackageManager
+import android.content.res.Resources
+import androidx.activity.compose.LocalActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.compose.animation.core.CubicBezierEasing
@@ -56,6 +63,10 @@ import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.ScaffoldDefaults
 import androidx.compose.material3.ScrimDefaults
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TooltipAnchorPosition
@@ -122,6 +133,7 @@ import com.vasilispngs.videoplayer.AppContainer
 import com.vasilispngs.videoplayer.R
 import com.vasilispngs.videoplayer.appContainer
 import com.vasilispngs.videoplayer.data.ErrorCode
+import com.vasilispngs.videoplayer.data.SelfUpdate
 import com.vasilispngs.videoplayer.data.ThemeMode
 import com.vasilispngs.videoplayer.player.resetDisplayMode
 import kotlinx.coroutines.CoroutineScope
@@ -250,6 +262,20 @@ private fun Library(
     val entries = backStack.filterNot { it is Screen.Player }
     val current = entries.last()
     val topLevel = if (current == Screen.Settings) Screen.Settings else Screen.Home
+    val selfUpdate by viewModel.selfUpdate.collectAsStateWithLifecycle()
+    val snackbarHostState = remember { SnackbarHostState() }
+    var transientMessage by remember { mutableStateOf<String?>(null) }
+    val context = LocalContext.current
+    val activity = LocalActivity.current
+    val resources = LocalResources.current
+    val notifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { viewModel.updateApp() }
+    val onUpdateApp = {
+        if (askForNotifications(context, activity)) {
+            notifications.launch(Manifest.permission.POST_NOTIFICATIONS)
+        } else {
+            viewModel.updateApp()
+        }
+    }
     val homeListState = rememberLazyListState()
     val settingsListState = rememberLazyListState()
     val homeBarState = rememberTopAppBarState()
@@ -258,6 +284,41 @@ private fun Library(
     val settingsFocus = remember { FocusRequester() }
     val coroutineScope = rememberCoroutineScope()
     var tabSwitch by remember { mutableStateOf(false) }
+
+    transientMessage?.let { message ->
+        LaunchedEffect(message) {
+            snackbarHostState.showSnackbar(message)
+            transientMessage = null
+        }
+    }
+
+    val hasMessage = transientMessage != null
+    LaunchedEffect(selfUpdate, hasMessage) {
+        if (hasMessage || selfUpdate == SelfUpdate.Idle) return@LaunchedEffect
+        val result = when (selfUpdate) {
+            SelfUpdate.Available -> snackbarHostState.showSnackbar(
+                message = resources.getString(R.string.self_update_available),
+                actionLabel = resources.getString(R.string.self_update_install),
+                duration = SnackbarDuration.Indefinite
+            )
+            SelfUpdate.Downloading -> snackbarHostState.showSnackbar(
+                message = resources.getString(R.string.self_update_downloading),
+                duration = SnackbarDuration.Indefinite
+            )
+            SelfUpdate.Installing -> snackbarHostState.showSnackbar(
+                message = resources.getString(R.string.self_update_installing),
+                duration = SnackbarDuration.Indefinite
+            )
+            is SelfUpdate.Failed -> snackbarHostState.showSnackbar(
+                message = resources.getString(R.string.self_update_failed).withCode(selfUpdate.code, resources),
+                actionLabel = resources.getString(R.string.try_again),
+                duration = SnackbarDuration.Indefinite
+            )
+            SelfUpdate.Idle -> return@LaunchedEffect
+        }
+        if (result == SnackbarResult.ActionPerformed) onUpdateApp()
+    }
+
     val activeFocus = when (current) {
         Screen.Home -> homeFocus
         Screen.Settings -> settingsFocus
@@ -340,7 +401,8 @@ private fun Library(
                         barState = homeBarState,
                         focus = homeFocus,
                         focusOnOpen = focusOnOpen,
-                        onOpen = open
+                        onOpen = open,
+                        snackbarHost = { if (current == Screen.Home) SnackbarHost(hostState = snackbarHostState) }
                     )
                 }
                 entry<Screen.Settings> {
@@ -349,12 +411,21 @@ private fun Library(
                         themeMode = themeMode,
                         listState = settingsListState,
                         barState = settingsBarState,
-                        focus = settingsFocus
+                        focus = settingsFocus,
+                        snackbarHost = { if (current == Screen.Settings) SnackbarHost(hostState = snackbarHostState) }
                     )
                 }
                 entry<Screen.Folder> { key ->
                     val folder = viewModel { FolderViewModel(key.uri.toUri(), container.library, container.playback, container.scope) }
-                    FolderScreen(title = key.title, viewModel = folder, thumbnails = container.thumbnails, onOpen = open, onBack = goBack)
+                    FolderScreen(
+                        title = key.title,
+                        viewModel = folder,
+                        thumbnails = container.thumbnails,
+                        onOpen = open,
+                        onBack = goBack,
+                        snackbarHost = { if (current == key) SnackbarHost(hostState = snackbarHostState) },
+                        onShowMessage = { transientMessage = it }
+                    )
                 }
             }
         )
@@ -587,19 +658,22 @@ internal fun listItemColors() = MaterialTheme.colorScheme.surfaceContainer.let {
 }
 
 @Composable
-internal fun String.withCode(code: ErrorCode?): String {
-    val resources = LocalResources.current
-    return code?.let {
-        resources.getString(
-            R.string.error_with_code,
-            this,
-            when (it) {
-                is ErrorCode.Http -> resources.getString(R.string.error_code_http, it.status)
-                is ErrorCode.Named -> it.name
-            }
-        )
-    } ?: this
-}
+internal fun String.withCode(code: ErrorCode?): String = withCode(code, LocalResources.current)
+
+private fun String.withCode(code: ErrorCode?, resources: Resources): String = code?.let {
+    resources.getString(
+        R.string.error_with_code,
+        this,
+        when (it) {
+            is ErrorCode.Http -> resources.getString(R.string.error_code_http, it.status)
+            is ErrorCode.Named -> it.name
+        }
+    )
+} ?: this
+
+private fun askForNotifications(context: Context, activity: Activity?): Boolean =
+    context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED &&
+        activity?.shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS) == false
 
 private fun predictiveBackTransition() =
     (fadeIn(tween(easing = PredictiveBackEnterFade)) + scaleIn(tween(easing = PredictiveBackEasing), PREDICTIVE_BACK_ENTER_SCALE))
