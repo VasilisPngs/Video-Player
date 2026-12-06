@@ -27,6 +27,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.add
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
@@ -37,8 +39,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.onConsumedWindowInsetsChanged
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
@@ -153,6 +157,8 @@ private val HeaderSpacing = 20.dp
 private val OptionHeight = 56.dp
 private val EmptyPadding = 48.dp
 private val EmptyIconSize = 48.dp
+private val TvOverscanHorizontal = 48.dp
+private val TvOverscanVertical = 27.dp
 private const val PREDICTIVE_BACK_EXIT_SCALE = 0.9f
 private const val PREDICTIVE_BACK_ENTER_SCALE = 1.1f
 private const val PREDICTIVE_BACK_FADE_THRESHOLD = 0.35f
@@ -393,6 +399,7 @@ private fun Library(
                 )
             }
         },
+        modifier = Modifier.windowInsetsPadding(tvOverscan().only(WindowInsetsSides.Start)),
         navigationSuiteType = navigationSuiteType,
         navigationItemVerticalArrangement = Arrangement.Center
     ) {
@@ -483,9 +490,10 @@ internal fun ListScreen(
     } else {
         CompactMargin
     }
+    val overscan = tvOverscan()
     val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior(scrollableState = listState, state = barState)
     val reveal = rememberTopReveal(listState, barState)
-    val contentInsets = ScaffoldDefaults.contentWindowInsets
+    val contentInsets = ScaffoldDefaults.contentWindowInsets.add(overscan.only(WindowInsetsSides.Bottom + WindowInsetsSides.End))
     var consumedInsets by remember { mutableStateOf(WindowInsets(0)) }
     var snackbarHeight by remember { mutableIntStateOf(0) }
     BoxWithConstraints(modifier = Modifier.onConsumedWindowInsetsChanged { consumedInsets = it }) {
@@ -512,6 +520,7 @@ internal fun ListScreen(
                             )
                         }
                     },
+                    windowInsets = TopAppBarDefaults.windowInsets.add(overscan.only(WindowInsetsSides.Top + WindowInsetsSides.End)),
                     contentPadding = PaddingValues(horizontal = sideMargin - CompactMargin),
                     scrollBehavior = scrollBehavior
                 )
@@ -542,6 +551,19 @@ internal fun ListScreen(
 }
 
 @Composable
+internal fun isTelevision(): Boolean {
+    val context = LocalContext.current
+    return remember(context) { context.packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK) }
+}
+
+@Composable
+internal fun tvOverscan(): WindowInsets = if (isTelevision()) {
+    WindowInsets(TvOverscanHorizontal, TvOverscanVertical, TvOverscanHorizontal, TvOverscanVertical)
+} else {
+    WindowInsets(0)
+}
+
+@Composable
 internal fun rememberInitialFocus(ready: Boolean = true, focus: FocusRequester = remember { FocusRequester() }): FocusRequester {
     val inputModeManager = LocalInputModeManager.current
     LaunchedEffect(ready) {
@@ -557,12 +579,16 @@ internal fun ActionTooltip(
     position: TooltipAnchorPosition = TooltipAnchorPosition.Above,
     content: @Composable () -> Unit
 ) {
-    TooltipBox(
-        positionProvider = TooltipDefaults.rememberTooltipPositionProvider(position),
-        tooltip = { PlainTooltip { Text(text = label) } },
-        state = rememberTooltipState(),
-        content = content
-    )
+    if (isTelevision()) {
+        content()
+    } else {
+        TooltipBox(
+            positionProvider = TooltipDefaults.rememberTooltipPositionProvider(position),
+            tooltip = { PlainTooltip { Text(text = label) } },
+            state = rememberTooltipState(),
+            content = content
+        )
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -710,7 +736,7 @@ internal fun listItemColors() = MaterialTheme.colorScheme.surfaceContainer.let {
 @Composable
 internal fun String.withCode(code: ErrorCode?): String = withCode(code, LocalResources.current)
 
-internal fun String.withCode(code: ErrorCode?, resources: Resources): String = code?.let {
+private fun String.withCode(code: ErrorCode?, resources: Resources): String = code?.let {
     resources.getString(
         R.string.error_with_code,
         this,
@@ -721,7 +747,7 @@ internal fun String.withCode(code: ErrorCode?, resources: Resources): String = c
     )
 } ?: this
 
-internal fun askForNotifications(context: Context, activity: Activity?): Boolean =
+private fun askForNotifications(context: Context, activity: Activity?): Boolean =
     context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED &&
         activity?.shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS) == false
 

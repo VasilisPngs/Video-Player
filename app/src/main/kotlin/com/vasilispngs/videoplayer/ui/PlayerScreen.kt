@@ -4,6 +4,8 @@ package com.vasilispngs.videoplayer.ui
 
 import android.hardware.display.DisplayManager
 import android.net.Uri
+import android.text.format.DateUtils
+import android.view.accessibility.CaptioningManager
 import androidx.annotation.DrawableRes
 import androidx.annotation.OptIn
 import androidx.annotation.StringRes
@@ -50,6 +52,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -70,11 +73,13 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.keepScreenOn
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalWindow
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -82,17 +87,21 @@ import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.common.Player
 import androidx.media3.common.Tracks
+import androidx.media3.common.text.SubtitleStyle
 import androidx.media3.common.util.ExperimentalApi
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.common.util.Util
 import androidx.media3.session.MediaSession
+import androidx.media3.ui.DefaultTrackNameProvider
 import androidx.media3.ui.PlayerControlView
+import androidx.media3.ui.SubtitleView
 import androidx.media3.ui.compose.ContentFrame
 import androidx.media3.ui.compose.SURFACE_TYPE_SURFACE_VIEW
 import androidx.media3.ui.compose.material3.indicator.ProgressSlider
 import androidx.media3.ui.compose.state.PlayPauseButtonState
 import androidx.media3.ui.compose.state.SeekBackButtonState
 import androidx.media3.ui.compose.state.SeekForwardButtonState
+import androidx.media3.ui.compose.state.rememberCuesState
 import androidx.media3.ui.compose.state.rememberErrorState
 import androidx.media3.ui.compose.state.rememberPlayPauseButtonState
 import androidx.media3.ui.compose.state.rememberProgressStateWithTickInterval
@@ -116,6 +125,10 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
+
+private const val NEXT_COUNTDOWN_SECONDS = 10
+private const val PROGRESS_TICK_MS = 1_000L
+private const val CHECKPOINT_INTERVAL_MS = 15_000L
 
 private enum class Menu { Audio, Subtitles }
 
@@ -178,9 +191,11 @@ fun PlayerScreen(viewModel: PlayerViewModel, onExit: () -> Unit, onNext: (Uri) -
 }
 
 @Composable
-private fun overlayInsets(): WindowInsets {
+private fun overlayInsets(): WindowInsets = if (isTelevision()) {
+    tvOverscan()
+} else {
     val offset = FloatingToolbarDefaults.ScreenOffset
-    return WindowInsets.safeDrawing.add(WindowInsets(offset, offset, offset, offset))
+    WindowInsets.safeDrawing.add(WindowInsets(offset, offset, offset, offset))
 }
 
 @kotlin.OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -680,3 +695,47 @@ private fun FrameRateNotice(onPlay: () -> Unit, modifier: Modifier = Modifier) {
         }
     }
 }
+
+@Composable
+private fun Subtitles(player: Player) {
+    val context = LocalContext.current
+    val view = remember(context) { SubtitleView(context) }
+    val captioning: CaptioningManager? = remember(context) { context.getSystemService(CaptioningManager::class.java) }
+    var style by remember(captioning) { mutableStateOf(captioning?.userStyle) }
+    var scale by remember(captioning) { mutableFloatStateOf(captioning?.fontScale ?: 1f) }
+    DisposableEffect(captioning) {
+        if (captioning == null) return@DisposableEffect onDispose {}
+        val listener = object : CaptioningManager.CaptioningChangeListener() {
+            override fun onUserStyleChanged(userStyle: CaptioningManager.CaptionStyle) {
+                style = userStyle
+            }
+
+            override fun onFontScaleChanged(fontScale: Float) {
+                scale = fontScale
+            }
+        }
+        captioning.addCaptioningChangeListener(listener)
+        onDispose { captioning.removeCaptioningChangeListener(listener) }
+    }
+    LaunchedEffect(view, style, scale) {
+        style?.let { view.setStyle(SubtitleStyle.fromCaptionStyle(it)) } ?: view.setUserDefaultStyle()
+        view.setFractionalTextSize(SubtitleView.DEFAULT_TEXT_SIZE_FRACTION * scale)
+    }
+    val cues = rememberCuesState(player).cues
+    AndroidView(
+        factory = { view },
+        modifier = Modifier.fillMaxSize(),
+        update = { it.setCues(cues) }
+    )
+}
+
+@Composable
+private fun trackName(group: Tracks.Group): String {
+    val resources = LocalResources.current
+    val provider = remember(resources) { DefaultTrackNameProvider(resources) }
+    val format = group.getTrackFormat(0)
+    val name = provider.getTrackName(format)
+    return format.label?.takeIf { it.isNotBlank() && it !in name }?.let { resources.getString(R.string.track_label, name, it) } ?: name
+}
+
+private fun elapsed(milliseconds: Long): String = DateUtils.formatElapsedTime(milliseconds.coerceAtLeast(0) / 1000)

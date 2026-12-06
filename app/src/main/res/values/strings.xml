@@ -26,7 +26,6 @@
     <string name="delete_folder_message">%1$s and all its contents will be permanently deleted. This can\'t be undone.</string>
     <string name="delete_failed">Couldn\'t delete</string>
     <string name="playback">Playback</string>
-    <string name="playback_progress">Playback progress</string>
     <string name="subtitle_size_and_style">Size and style</string>
     <string name="subtitles_off">Off</string>
     <string name="appearance">Appearance</string>

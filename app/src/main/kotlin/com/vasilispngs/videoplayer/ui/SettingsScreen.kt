@@ -130,7 +130,7 @@ private fun ValueItem(@StringRes title: Int, value: String, index: Int, count: I
 }
 
 @get:StringRes
-internal val ThemeMode.labelRes: Int
+private val ThemeMode.labelRes: Int
     get() = when (this) {
         ThemeMode.System -> R.string.theme_system
         ThemeMode.Light -> R.string.theme_light

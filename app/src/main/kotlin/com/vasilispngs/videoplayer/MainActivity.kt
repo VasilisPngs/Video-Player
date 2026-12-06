@@ -1,6 +1,5 @@
 package com.vasilispngs.videoplayer
 
-import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.os.Bundle
 import android.view.View
@@ -13,10 +12,8 @@ import androidx.compose.runtime.getValue
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.vasilispngs.videoplayer.ui.HomeViewModel
-import com.vasilispngs.videoplayer.ui.TvVideoPlayerApp
 import com.vasilispngs.videoplayer.ui.VideoPlayerApp
 import com.vasilispngs.videoplayer.ui.theme.VideoPlayerTheme
-import com.vasilispngs.videoplayer.ui.theme.VideoPlayerTvTheme
 
 class MainActivity : ComponentActivity() {
     private val viewModel: HomeViewModel by viewModels { HomeViewModel.Factory }
@@ -25,18 +22,11 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         WindowCompat.enableEdgeToEdge(window)
-        val isTv = packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK)
         setContent {
             val themeMode by viewModel.themeMode.collectAsStateWithLifecycle()
             themeMode?.let { current ->
-                if (isTv) {
-                    VideoPlayerTvTheme {
-                        TvVideoPlayerApp(viewModel = viewModel, themeMode = current)
-                    }
-                } else {
-                    VideoPlayerTheme {
-                        VideoPlayerApp(viewModel = viewModel, themeMode = current)
-                    }
+                VideoPlayerTheme {
+                    VideoPlayerApp(viewModel = viewModel, themeMode = current)
                 }
                 SideEffect { ready = true }
             }
