@@ -29,11 +29,16 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusRestorer
+import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -195,15 +200,39 @@ private fun ContinueItem(
     val video = remember(item.uri) { item.uri.toUri() }
     val title = video.fileName
     val removeLabel = stringResource(R.string.remove_named, title)
+    val (row, remove) = remember { FocusRequester.createRefs() }
+    val focusManager = LocalFocusManager.current
+    val inputModeManager = LocalInputModeManager.current
     SegmentedListItem(
         onClick = onClick,
         shapes = ListItemDefaults.segmentedShapes(index, count),
-        modifier = modifier,
+        modifier = modifier
+            .focusRequester(row)
+            .focusProperties {
+                end = remove
+                onEnter = {
+                    if (requestedFocusDirection == FocusDirection.Enter) cancelFocusChange()
+                }
+            },
         colors = listItemColors(),
         leadingContent = { Thumbnail(video = video, icon = R.drawable.ic_movie, thumbnails = thumbnails, size = thumbnailSize) },
         trailingContent = {
             ActionTooltip(label = removeLabel) {
-                IconButton(onClick = onRemove, shapes = IconButtonDefaults.shapes()) {
+                IconButton(
+                    onClick = {
+                        if (inputModeManager.inputMode == InputMode.Keyboard) {
+                            val _ = focusManager.moveFocus(FocusDirection.Down) || focusManager.moveFocus(FocusDirection.Up)
+                        }
+                        onRemove()
+                    },
+                    shapes = IconButtonDefaults.shapes(),
+                    modifier = Modifier
+                        .focusRequester(remove)
+                        .focusProperties {
+                            start = row
+                            end = FocusRequester.Cancel
+                        }
+                ) {
                     Icon(painter = painterResource(R.drawable.ic_close), contentDescription = removeLabel)
                 }
             }
