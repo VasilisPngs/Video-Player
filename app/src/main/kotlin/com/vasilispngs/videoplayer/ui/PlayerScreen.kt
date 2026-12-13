@@ -64,6 +64,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -73,6 +74,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.keepScreenOn
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalWindow
 import androidx.compose.ui.res.painterResource
@@ -140,6 +142,7 @@ fun PlayerScreen(viewModel: PlayerViewModel, onExit: () -> Unit, onNext: (Uri) -
     val scope = rememberCoroutineScope()
     var player by remember { mutableStateOf<Player?>(null) }
     var frameRateNotice by remember { mutableStateOf<CompletableDeferred<Unit>?>(null) }
+    var pausedOnResume by remember { mutableStateOf(false) }
     val failure by viewModel.failure.collectAsStateWithLifecycle()
 
     DisposableEffect(window) {
@@ -154,9 +157,12 @@ fun PlayerScreen(viewModel: PlayerViewModel, onExit: () -> Unit, onNext: (Uri) -
     LifecycleStartEffect(viewModel) {
         val exo = buildPlayer(context, viewModel.delay)
         val session = MediaSession.Builder(context, exo).setId(viewModel.uri.toString()).build()
+        pausedOnResume = false
         player = exo
         val start = scope.launch {
-            viewModel.start(exo) { frameRate -> window?.matchFrameRate(displayManager, frameRate) { frameRateNotice = it } }
+            pausedOnResume = viewModel.start(exo) { frameRate ->
+                window?.matchFrameRate(displayManager, frameRate) { frameRateNotice = it }
+            }
         }
         val checkpoint = scope.launch {
             while (true) {
@@ -171,6 +177,7 @@ fun PlayerScreen(viewModel: PlayerViewModel, onExit: () -> Unit, onNext: (Uri) -
             viewModel.delay.onChanged = null
             session.release()
             exo.release()
+            pausedOnResume = false
             player = null
         }
     }
@@ -184,6 +191,7 @@ fun PlayerScreen(viewModel: PlayerViewModel, onExit: () -> Unit, onNext: (Uri) -
                     viewModel = viewModel,
                     failure = failure,
                     frameRateNotice = frameRateNotice,
+                    pausedOnResume = pausedOnResume,
                     onExit = onExit,
                     onNext = onNext
                 )
@@ -209,6 +217,7 @@ private fun PlayerContent(
     viewModel: PlayerViewModel,
     failure: ErrorCode?,
     frameRateNotice: CompletableDeferred<Unit>?,
+    pausedOnResume: Boolean,
     onExit: () -> Unit,
     onNext: (Uri) -> Unit
 ) {
@@ -220,6 +229,7 @@ private fun PlayerContent(
     val playbackError = failure ?: error?.let { ErrorCode.Named(it.errorCodeName) }
     val exit by rememberUpdatedState(onExit)
     val insets = overlayInsets()
+    val inputModeManager = LocalInputModeManager.current
     var controls by remember { mutableStateOf(false) }
     var focusControls by remember { mutableStateOf(false) }
     var scrubbing by remember { mutableStateOf(false) }
@@ -261,6 +271,13 @@ private fun PlayerContent(
     val hasError by rememberUpdatedState(playbackError != null)
     val switching = frameRateNotice != null
     LaunchedEffect(switching) { if (!switching) root.requestFocus() }
+
+    LaunchedEffect(pausedOnResume) {
+        if (pausedOnResume && playbackError == null && next == null) {
+            controls = true
+            if (inputModeManager.inputMode == InputMode.Keyboard) focusControls = true
+        }
+    }
 
     LaunchedEffect(playbackError != null, next != null) {
         if (playbackError != null || next != null) {

@@ -55,14 +55,14 @@ class PlayerViewModel(
     var next: Uri? = null
         private set
 
-    suspend fun start(player: Player, matchFrameRate: suspend (Float) -> Unit) {
+    suspend fun start(player: Player, matchFrameRate: suspend (Float) -> Unit): Boolean {
         val item = try {
             source.await()
         } catch (exception: CancellationException) {
             throw exception
         } catch (exception: Exception) {
             failed.value = exception.errorCode()
-            return
+            return false
         }
         val saved = checkNotNull(memory)
         player.setMediaItem(item, saved.positionMs)
@@ -75,6 +75,7 @@ class PlayerViewModel(
             matchFrameRate(group.getTrackFormat(trackIndex).frameRate)
         }
         player.playWhenReady = autoplay
+        return !autoplay
     }
 
     fun checkpoint(player: Player) {

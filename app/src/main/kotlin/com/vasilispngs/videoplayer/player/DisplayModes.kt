@@ -12,6 +12,7 @@ import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -77,7 +78,17 @@ internal suspend fun switchWithNotice(onNotice: (CompletableDeferred<Unit>?) -> 
     val skip = CompletableDeferred<Unit>()
     onNotice(skip)
     try {
-        if (switch()) withTimeoutOrNull(SWITCH_SETTLE) { skip.await() }
+        val switched = coroutineScope {
+            val pending = async(start = CoroutineStart.UNDISPATCHED) { switch() }
+            select<Boolean> {
+                pending.onAwait { it }
+                skip.onAwait {
+                    pending.cancel()
+                    false
+                }
+            }
+        }
+        if (switched) withTimeoutOrNull(SWITCH_SETTLE) { skip.await() }
     } finally {
         onNotice(null)
     }

@@ -1,7 +1,10 @@
 package com.vasilispngs.videoplayer.player
 
 import android.hardware.display.DisplayManager
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.currentTime
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -129,6 +132,28 @@ class DisplayModesTest {
         switchWithNotice({ events += "${if (it == null) "hide" else "show"} $currentTime" }) { false.also { events += "switch $currentTime" } }
 
         assertEquals(listOf("show 0", "switch 0", "hide 0"), events)
+    }
+
+    @Test
+    fun `cancels a slow switch when the notice is dismissed`() = runTest {
+        val events = mutableListOf<String>()
+        var notice: CompletableDeferred<Unit>? = null
+
+        val job = launch {
+            switchWithNotice({
+                notice = it
+                events += "${if (it == null) "hide" else "show"} $currentTime"
+            }) {
+                events += "switch $currentTime"
+                delay(5_000)
+                true
+            }
+        }
+        delay(500)
+        checkNotNull(notice).complete(Unit)
+        job.join()
+
+        assertEquals(listOf("show 0", "switch 0", "hide 500"), events)
     }
 
     private companion object {
