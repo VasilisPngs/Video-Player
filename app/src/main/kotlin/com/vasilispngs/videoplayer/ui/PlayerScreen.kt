@@ -178,13 +178,17 @@ fun PlayerScreen(viewModel: PlayerViewModel, onExit: () -> Unit, onNext: (Uri) -
     VideoPlayerTheme(darkTheme = true) {
         val insets = overlayInsets()
         Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.scrim) {
-            player?.let { PlayerContent(player = it, viewModel = viewModel, frameRateNotice = frameRateNotice, onExit = onExit, onNext = onNext) }
-            failure?.let {
-                EmptyState(
-                    symbol = R.drawable.ic_warning,
-                    title = stringResource(R.string.playback_failed).withCode(it),
-                    contentPadding = insets.asPaddingValues()
+            player?.let {
+                PlayerContent(
+                    player = it,
+                    viewModel = viewModel,
+                    failure = failure,
+                    frameRateNotice = frameRateNotice,
+                    onExit = onExit,
+                    onNext = onNext
                 )
+            } ?: failure?.let {
+                PlaybackError(code = it, insets = insets, onBack = onExit)
             }
         }
     }
@@ -203,6 +207,7 @@ private fun overlayInsets(): WindowInsets = if (isTelevision()) {
 private fun PlayerContent(
     player: Player,
     viewModel: PlayerViewModel,
+    failure: ErrorCode?,
     frameRateNotice: CompletableDeferred<Unit>?,
     onExit: () -> Unit,
     onNext: (Uri) -> Unit
@@ -212,6 +217,7 @@ private fun PlayerContent(
     val seekBack = rememberSeekBackButtonState(player)
     val seekForward = rememberSeekForwardButtonState(player)
     val error = rememberErrorState(player).error
+    val playbackError = failure ?: error?.let { ErrorCode.Named(it.errorCodeName) }
     val exit by rememberUpdatedState(onExit)
     val insets = overlayInsets()
     var controls by remember { mutableStateOf(false) }
@@ -252,11 +258,12 @@ private fun PlayerContent(
         onDispose { player.removeListener(listener) }
     }
 
+    val hasError by rememberUpdatedState(playbackError != null)
     val switching = frameRateNotice != null
     LaunchedEffect(switching) { if (!switching) root.requestFocus() }
 
-    LaunchedEffect(error != null, next != null) {
-        if (error != null || next != null) {
+    LaunchedEffect(playbackError != null, next != null) {
+        if (playbackError != null || next != null) {
             controls = false
             syncing = false
             scrubbing = false
@@ -285,7 +292,7 @@ private fun PlayerContent(
                 detectTapGestures {
                     if (controls || syncing) {
                         hide()
-                    } else if (error == null && next == null) {
+                    } else if (!hasError && next == null) {
                         controls = true
                         interactions++
                     }
@@ -297,7 +304,7 @@ private fun PlayerContent(
             .onKeyEvent { event ->
                 if (event.type != KeyEventType.KeyDown) return@onKeyEvent false
                 interactions++
-                if (!rootFocused) return@onKeyEvent false
+                if (!rootFocused || hasError) return@onKeyEvent false
                 when (event.key) {
                     Key.DirectionCenter, Key.Enter, Key.NumPadEnter -> {
                         Util.handlePlayPauseButtonAction(player)
@@ -322,7 +329,7 @@ private fun PlayerContent(
             surfaceType = SURFACE_TYPE_SURFACE_VIEW,
             subtitles = { Subtitles(player = player) }
         )
-        if (playPause.showBuffering) LoadingIndicator(modifier = Modifier.align(Alignment.Center))
+        if (playPause.showBuffering && playbackError == null) LoadingIndicator(modifier = Modifier.align(Alignment.Center))
         AnimatedVisibility(
             visible = controls,
             modifier = Modifier.matchParentSize(),
@@ -354,7 +361,7 @@ private fun PlayerContent(
             SubtitleSync(
                 delayMs = subtitleDelay,
                 onShift = viewModel::shiftSubtitles,
-                onClose = { syncing = false },
+                onClose = hide,
                 modifier = Modifier
                     .align(Alignment.TopCenter)
                     .windowInsetsPadding(insets.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
@@ -381,12 +388,8 @@ private fun PlayerContent(
                     .windowInsetsPadding(insets)
             )
         }
-        error?.let {
-            EmptyState(
-                symbol = R.drawable.ic_warning,
-                title = stringResource(R.string.playback_failed).withCode(ErrorCode.Named(it.errorCodeName)),
-                contentPadding = insets.asPaddingValues()
-            )
+        playbackError?.let {
+            PlaybackError(code = it, insets = insets, onBack = onExit)
         }
     }
 
@@ -693,6 +696,25 @@ private fun FrameRateNotice(onPlay: () -> Unit, modifier: Modifier = Modifier) {
                 Text(text = stringResource(R.string.play))
             }
         }
+    }
+}
+
+@Composable
+private fun PlaybackError(code: ErrorCode, insets: WindowInsets, onBack: () -> Unit) {
+    Box(modifier = Modifier.fillMaxSize()) {
+        EmptyState(
+            symbol = R.drawable.ic_warning,
+            title = stringResource(R.string.playback_failed).withCode(code),
+            contentPadding = insets.asPaddingValues()
+        )
+        BarAction(
+            icon = R.drawable.ic_arrow_back,
+            label = stringResource(R.string.back),
+            onClick = onBack,
+            modifier = Modifier
+                .align(Alignment.TopStart)
+                .windowInsetsPadding(insets.only(WindowInsetsSides.Top + WindowInsetsSides.Start))
+        )
     }
 }
 

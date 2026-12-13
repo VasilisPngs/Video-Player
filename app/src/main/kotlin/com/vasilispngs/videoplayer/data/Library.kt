@@ -17,6 +17,7 @@ import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.IOException
+import java.util.Locale
 
 enum class Kind { Folder, Video, File }
 
@@ -46,7 +47,7 @@ private val VIDEO_EXTENSIONS = setOf("avi", "m2ts", "m4v", "mkv", "mov", "mp4", 
 
 internal fun kindOf(name: String, directory: Boolean): Kind = when {
     directory -> Kind.Folder
-    name.substringAfterLast('.', "").lowercase() in VIDEO_EXTENSIONS -> Kind.Video
+    name.substringAfterLast('.', "").lowercase(Locale.ROOT) in VIDEO_EXTENSIONS -> Kind.Video
     else -> Kind.File
 }
 
@@ -86,7 +87,7 @@ class Library(private val context: Context) {
     }
 
     private fun StorageVolume.toVolume(): Volume? {
-        if (!isRemovable || state != Environment.MEDIA_MOUNTED) return null
+        if (!isRemovable || (state != Environment.MEDIA_MOUNTED && state != Environment.MEDIA_MOUNTED_READ_ONLY)) return null
         val root = directory ?: return null
         return Volume(getDescription(context), Uri.fromFile(root))
     }

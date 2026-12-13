@@ -7,6 +7,7 @@ import com.vasilispngs.videoplayer.data.Entry
 import com.vasilispngs.videoplayer.data.Kind
 import com.vasilispngs.videoplayer.data.Library
 import java.io.IOException
+import java.util.Locale
 
 private val SUBTITLE_TYPES = mapOf(
     "srt" to MimeTypes.APPLICATION_SUBRIP,
@@ -24,7 +25,9 @@ private const val SAMPLE_BYTES = 64 * 1024
 suspend fun Library.externalSubtitles(video: String, siblings: List<Entry>): List<SubtitleConfiguration> {
     val base = video.substringBeforeLast('.')
     return siblings.subtitlesOf(video).map { entry ->
-        val tags = entry.name.substringBeforeLast('.').substring(base.length).lowercase().split('.').filter(String::isNotEmpty)
+        val tags = entry.name.substringBeforeLast('.').substring(base.length).lowercase(Locale.ROOT)
+            .split('.', '_', '-')
+            .filter(String::isNotEmpty)
         val language = when {
             tags.any { it in GREEK_TAGS } -> GREEK
             tags.any { it in ENGLISH_TAGS } -> ENGLISH
@@ -41,7 +44,7 @@ suspend fun Library.externalSubtitles(video: String, siblings: List<Entry>): Lis
     }
 }
 
-internal fun List<Entry>.subtitlesOf(video: String): List<Entry> {
+private fun List<Entry>.subtitlesOf(video: String): List<Entry> {
     val base = video.substringBeforeLast('.')
     val longer = filter { it.kind == Kind.Video }.map { it.name.substringBeforeLast('.') }.filter { it.length > base.length }
     return filter { entry ->
@@ -51,7 +54,7 @@ internal fun List<Entry>.subtitlesOf(video: String): List<Entry> {
 }
 
 private val Entry.extension: String
-    get() = name.substringAfterLast('.', "").lowercase()
+    get() = name.substringAfterLast('.', "").lowercase(Locale.ROOT)
 
 private fun String.belongsTo(base: String) = startsWith(base, ignoreCase = true) && (length == base.length || this[base.length] == '.')
 

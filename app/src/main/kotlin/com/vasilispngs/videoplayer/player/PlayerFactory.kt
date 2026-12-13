@@ -47,6 +47,7 @@ class SubtitleDelay {
             onChanged?.invoke()
         }
 
+    @Volatile
     internal var onChanged: (() -> Unit)? = null
 }
 

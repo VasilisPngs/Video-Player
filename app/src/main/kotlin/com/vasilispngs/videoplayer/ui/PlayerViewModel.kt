@@ -68,7 +68,12 @@ class PlayerViewModel(
         player.setMediaItem(item, saved.positionMs)
         prepared = true
         player.prepare()
-        player.tracks().groups.firstOrNull { it.type == C.TRACK_TYPE_VIDEO }?.let { matchFrameRate(it.getTrackFormat(0).frameRate) }
+        val videoGroups = player.tracks().groups.filter { it.type == C.TRACK_TYPE_VIDEO }
+        val videoGroup = videoGroups.firstOrNull(Tracks.Group::isSelected) ?: videoGroups.firstOrNull()
+        videoGroup?.let { group ->
+            val trackIndex = (0 until group.length).firstOrNull(group::isTrackSelected) ?: 0
+            matchFrameRate(group.getTrackFormat(trackIndex).frameRate)
+        }
         player.playWhenReady = autoplay
     }
 

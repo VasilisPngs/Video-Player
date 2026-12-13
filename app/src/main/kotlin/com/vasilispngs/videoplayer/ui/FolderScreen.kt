@@ -17,6 +17,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -37,6 +38,7 @@ fun FolderScreen(
     thumbnails: Thumbnails,
     onOpen: (Screen) -> Unit,
     onBack: () -> Unit,
+    focus: FocusRequester = remember { FocusRequester() },
     snackbarFocus: FocusRequester? = null,
     snackbarAction: Boolean = false,
     snackbarHost: @Composable () -> Unit = {},
@@ -49,6 +51,7 @@ fun FolderScreen(
         thumbnails = thumbnails,
         onOpen = onOpen,
         onBack = onBack,
+        focus = focus,
         snackbarFocus = snackbarFocus,
         snackbarAction = snackbarAction,
         snackbarHost = snackbarHost,
@@ -64,6 +67,7 @@ internal fun FolderContent(
     thumbnails: Thumbnails,
     onOpen: (Screen) -> Unit,
     onBack: () -> Unit,
+    focus: FocusRequester = remember { FocusRequester() },
     snackbarFocus: FocusRequester? = null,
     snackbarAction: Boolean = false,
     snackbarHost: @Composable () -> Unit = {},
@@ -72,7 +76,7 @@ internal fun FolderContent(
     val entries = (listing as? Listing.Loaded)?.entries
     val hasContent = entries?.any { it.kind != Kind.File } == true
     SideEffect { onFocusContent(hasContent) }
-    val focus = rememberInitialFocus(hasContent)
+    rememberInitialFocus(hasContent, focus)
     val listState = rememberLazyListState()
     val thumbnailSize = rememberThumbnailSize()
     val motion = MaterialTheme.motionScheme

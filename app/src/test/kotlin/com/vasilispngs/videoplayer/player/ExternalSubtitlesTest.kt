@@ -3,7 +3,6 @@ package com.vasilispngs.videoplayer.player
 import android.net.Uri
 import androidx.media3.common.C
 import androidx.media3.common.MimeTypes
-import com.vasilispngs.videoplayer.data.Entry
 import com.vasilispngs.videoplayer.data.Library
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -26,17 +25,20 @@ class ExternalSubtitlesTest {
     fun `loads the subtitles next to a video with the same name`() = runTest {
         write("Movie.mkv", "")
         write("Movie.el.srt", ENGLISH_TEXT)
+        write("Movie.el-GR.srt", ENGLISH_TEXT)
         write("Movie.srt", GREEK_TEXT, Charset.forName("windows-1253"))
         write("movie.GR.ass", ENGLISH_TEXT)
         write("Movie.en.forced.srt", ENGLISH_TEXT)
         write("Movie.Unknown.srt", ENGLISH_TEXT)
         write("Movie 2.srt", GREEK_TEXT)
         write("Movie.nfo", ENGLISH_TEXT)
+        folder.newFolder("Movie.en.srt")
 
         val subtitles = library.externalSubtitles("Movie.mkv", library.list(Uri.fromFile(folder.root))).associateBy { it.id }
 
-        assertEquals(setOf("Movie.el.srt", "Movie.srt", "movie.GR.ass", "Movie.en.forced.srt", "Movie.Unknown.srt"), subtitles.keys)
+        assertEquals(setOf("Movie.el.srt", "Movie.el-GR.srt", "Movie.srt", "movie.GR.ass", "Movie.en.forced.srt", "Movie.Unknown.srt"), subtitles.keys)
         assertEquals("el", subtitles.getValue("Movie.el.srt").language)
+        assertEquals("el", subtitles.getValue("Movie.el-GR.srt").language)
         assertEquals("el", subtitles.getValue("Movie.srt").language)
         assertEquals("el", subtitles.getValue("movie.GR.ass").language)
         assertEquals(MimeTypes.TEXT_SSA, subtitles.getValue("movie.GR.ass").mimeType)
@@ -60,20 +62,6 @@ class ExternalSubtitlesTest {
 
         assertEquals(setOf("Blade.Runner.el.srt"), first)
         assertEquals(setOf("Blade.Runner.Final.Cut.el.srt", "Blade.Runner.Final.Cut.srt"), second)
-    }
-
-    @Test
-    fun `picks only the subtitle files of a video to delete with it`() = runTest {
-        write("Movie.mkv", "")
-        write("Movie.el.srt", GREEK_TEXT)
-        write("Movie.Extended.mkv", "")
-        write("Movie.Extended.srt", ENGLISH_TEXT)
-        write("Movie.nfo", ENGLISH_TEXT)
-        folder.newFolder("Movie.en.srt")
-
-        val subtitles = library.list(Uri.fromFile(folder.root)).subtitlesOf("Movie.mkv")
-
-        assertEquals(listOf("Movie.el.srt"), subtitles.map(Entry::name))
     }
 
     @Test

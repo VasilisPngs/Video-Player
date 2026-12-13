@@ -86,6 +86,7 @@ import androidx.compose.material3.rememberTopAppBarState
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
@@ -290,6 +291,7 @@ private fun Library(
     val homeFocus = remember { FocusRequester() }
     val settingsFocus = remember { FocusRequester() }
     val snackbarFocus = remember { FocusRequester() }
+    var folderFocus by remember { mutableStateOf<FocusRequester?>(null) }
     var homeHasContent by remember { mutableStateOf(false) }
     var folderHasContent by remember { mutableStateOf(false) }
     val coroutineScope = rememberCoroutineScope()
@@ -325,6 +327,7 @@ private fun Library(
     val activeFocus = when (current) {
         Screen.Home -> homeFocus
         Screen.Settings -> settingsFocus
+        is Screen.Folder -> folderFocus ?: FocusRequester.Default
         else -> FocusRequester.Default
     }
     val activeContent = when (current) {
@@ -440,12 +443,20 @@ private fun Library(
                 }
                 entry<Screen.Folder> { key ->
                     val folder = viewModel { FolderViewModel(key.uri.toUri(), container.library) }
+                    val entryFocus = remember { FocusRequester() }
+                    if (current == key) {
+                        SideEffect { folderFocus = entryFocus }
+                    }
+                    DisposableEffect(entryFocus) {
+                        onDispose { if (folderFocus === entryFocus) folderFocus = null }
+                    }
                     FolderScreen(
                         title = key.title,
                         viewModel = folder,
                         thumbnails = container.thumbnails,
                         onOpen = open,
                         onBack = goBack,
+                        focus = entryFocus,
                         snackbarFocus = snackbarFocus,
                         snackbarAction = snackbarAction,
                         snackbarHost = {
@@ -453,7 +464,7 @@ private fun Library(
                                 SnackbarHost(hostState = snackbarHostState, modifier = Modifier.focusRequester(snackbarFocus))
                             }
                         },
-                        onFocusContent = { folderHasContent = it }
+                        onFocusContent = { if (current == key) folderHasContent = it }
                     )
                 }
             }

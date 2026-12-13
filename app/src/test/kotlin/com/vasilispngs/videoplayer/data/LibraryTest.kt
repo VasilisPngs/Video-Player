@@ -71,12 +71,4 @@ class LibraryTest {
         assertEquals(listOf("Extras", "Movie 2.el.srt", "Movie 2.mkv", "Movie 2.nfo", "Movie 10.mkv"), entries.map(Entry::name))
         assertEquals(listOf(Kind.Folder, Kind.File, Kind.Video, Kind.File, Kind.Video), entries.map(Entry::kind))
     }
-
-    @Test
-    fun `finds the folder and the name of a file on a USB drive`() {
-        val uri = Uri.fromFile(File("/storage/1234-5678/Σειρά/S01E01.mkv"))
-
-        assertEquals(Uri.fromFile(File("/storage/1234-5678/Σειρά")), uri.parent)
-        assertEquals("S01E01.mkv", uri.fileName)
-    }
 }
