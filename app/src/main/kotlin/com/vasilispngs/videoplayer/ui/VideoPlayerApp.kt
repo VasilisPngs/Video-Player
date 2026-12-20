@@ -573,12 +573,11 @@ internal fun tvOverscan(): WindowInsets = if (isTelevision()) {
 }
 
 @Composable
-internal fun rememberInitialFocus(ready: Boolean = true, focus: FocusRequester = remember { FocusRequester() }): FocusRequester {
+internal fun rememberInitialFocus(ready: Boolean, focus: FocusRequester) {
     val inputModeManager = LocalInputModeManager.current
     LaunchedEffect(ready) {
         if (ready && inputModeManager.inputMode == InputMode.Keyboard) focus.requestFocus()
     }
-    return focus
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -616,7 +615,7 @@ internal fun BarAction(
 }
 
 @Composable
-internal fun EmptyState(@DrawableRes symbol: Int, title: String, modifier: Modifier = Modifier, message: String? = null) {
+internal fun EmptyState(@DrawableRes symbol: Int, title: String, modifier: Modifier = Modifier) {
     Column(
         modifier = modifier
             .fillMaxWidth()
@@ -636,14 +635,6 @@ internal fun EmptyState(@DrawableRes symbol: Int, title: String, modifier: Modif
             color = MaterialTheme.colorScheme.onSurface,
             textAlign = TextAlign.Center
         )
-        if (message != null) {
-            Text(
-                text = message,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center
-            )
-        }
     }
 }
 
@@ -724,7 +715,7 @@ internal fun <T> OptionDialog(
 }
 
 @Composable
-internal fun dialogProperties() = DialogProperties(
+private fun dialogProperties() = DialogProperties(
     blurBehindRadius = DialogBlurRadius,
     scrimAlpha = if (LocalWindowInfo.current.isCrossWindowBlurEnabled) BLURRED_SCRIM_ALPHA else ScrimDefaults.color.alpha
 )

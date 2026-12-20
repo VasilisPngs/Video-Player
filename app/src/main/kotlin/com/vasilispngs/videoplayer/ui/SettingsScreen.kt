@@ -91,8 +91,6 @@ internal fun SettingsContent(
                     ValueItem(
                         title = R.string.subtitles,
                         value = stringResource(R.string.subtitle_size_and_style),
-                        index = 0,
-                        count = 1,
                         onClick = onSubtitles,
                         modifier = reveal.modifier.animateItem(fade, placement, fade)
                     )
@@ -106,8 +104,6 @@ internal fun SettingsContent(
                 ValueItem(
                     title = R.string.theme,
                     value = stringResource(themeMode.labelRes),
-                    index = 0,
-                    count = 1,
                     modifier = (if (onSubtitles == null) reveal.modifier else Modifier).animateItem(fade, placement, fade)
                 ) {
                     themeDialog = true
@@ -132,10 +128,10 @@ internal fun SettingsContent(
 }
 
 @Composable
-private fun ValueItem(@StringRes title: Int, value: String, index: Int, count: Int, modifier: Modifier = Modifier, onClick: () -> Unit) {
+private fun ValueItem(@StringRes title: Int, value: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
     SegmentedListItem(
         onClick = onClick,
-        shapes = ListItemDefaults.segmentedShapes(index, count),
+        shapes = ListItemDefaults.segmentedShapes(0, 1),
         modifier = modifier,
         colors = listItemColors(),
         supportingContent = { Text(text = value) }

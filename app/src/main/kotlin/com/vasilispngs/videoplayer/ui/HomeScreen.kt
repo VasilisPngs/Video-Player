@@ -323,7 +323,7 @@ private fun VolumeItem(volume: Volume, index: Int, count: Int, onClick: () -> Un
     }
 }
 
-internal fun Context.allFilesSettings(): Intent? =
+private fun Context.allFilesSettings(): Intent? =
     Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.fromParts("package", packageName, null))
         .takeIf { packageManager.resolveActivity(it, PackageManager.ResolveInfoFlags.of(0)) != null }
 

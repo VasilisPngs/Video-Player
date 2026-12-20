@@ -569,7 +569,7 @@ private fun PlayerContent(
     }
 }
 
-@kotlin.OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
+@kotlin.OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun BoxScope.Controls(
     player: Player,
@@ -728,7 +728,7 @@ private fun PlaybackProgress(
     }
 }
 
-@kotlin.OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
+@kotlin.OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ControlButton(
     @DrawableRes icon: Int,
@@ -746,7 +746,7 @@ private fun ControlButton(
     }
 }
 
-@kotlin.OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
+@kotlin.OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun SubtitleSync(
     delayMs: Long,
