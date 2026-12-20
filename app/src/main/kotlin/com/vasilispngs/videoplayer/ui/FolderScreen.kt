@@ -1,9 +1,13 @@
 package com.vasilispngs.videoplayer.ui
 
 import android.util.Size
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -26,6 +30,7 @@ import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.IntOffset
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.vasilispngs.videoplayer.R
 import com.vasilispngs.videoplayer.data.Entry
@@ -86,6 +91,8 @@ internal fun FolderContent(
     val listState = rememberLazyListState()
     val thumbnailSize = rememberThumbnailSize()
     val motion = MaterialTheme.motionScheme
+    val fade = motion.defaultEffectsSpec<Float>()
+    val placement = motion.defaultSpatialSpec<IntOffset>()
 
     ListScreen(
         title = title,
@@ -96,27 +103,9 @@ internal fun FolderContent(
         snackbarFocus = snackbarFocus,
         snackbarAction = snackbarAction,
         snackbarHost = snackbarHost
-    ) { contentPadding, nestedScroll, reveal ->
-        when (val current = listing) {
-            Listing.Loading -> Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(contentPadding),
-                contentAlignment = Alignment.Center
-            ) {
-                LoadingIndicator()
-            }
-            is Listing.Failed -> EmptyState(
-                symbol = R.drawable.ic_warning,
-                title = stringResource(R.string.folder_failed).withCode(current.code),
-                contentPadding = contentPadding
-            )
-            is Listing.Loaded if current.entries.isEmpty() -> EmptyState(
-                symbol = R.drawable.ic_folder,
-                title = stringResource(R.string.folder_empty),
-                contentPadding = contentPadding
-            )
-            is Listing.Loaded -> LazyColumn(
+    ) { contentPadding, emptyMinHeight, nestedScroll, reveal ->
+        Box(modifier = Modifier.fillMaxSize()) {
+            LazyColumn(
                 state = listState,
                 modifier = Modifier
                     .fillMaxSize()
@@ -126,33 +115,65 @@ internal fun FolderContent(
                 contentPadding = contentPadding,
                 verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)
             ) {
-                itemsIndexed(current.entries, key = { _, entry -> entry.uri.toString() }, contentType = { _, entry -> entry.kind }) { index, entry ->
-                    val saved = if (entry.kind == Kind.Video) progress[entry.uri.toString() to entry.size] else null
-                    EntryItem(
-                        entry = entry,
-                        saved = saved,
-                        index = index,
-                        count = current.entries.size,
-                        thumbnails = thumbnails,
-                        thumbnailSize = thumbnailSize,
-                        onClick = when (entry.kind) {
-                            Kind.Folder -> {
-                                { onOpen(Screen.Folder(entry.uri.toString(), entry.name)) }
-                            }
-                            Kind.Video -> {
-                                { onOpen(Screen.Player(entry.uri.toString())) }
-                            }
-                            Kind.File -> null
-                        },
-                        modifier = Modifier
-                            .animateItem(
-                                fadeInSpec = motion.defaultEffectsSpec(),
-                                placementSpec = motion.defaultSpatialSpec(),
-                                fadeOutSpec = motion.defaultEffectsSpec()
-                            )
-                            .then(if (index == 0) reveal.modifier else Modifier)
-                    )
+                when (val current = listing) {
+                    Listing.Loading -> Unit
+                    is Listing.Failed -> item(key = EMPTY, contentType = EMPTY) {
+                        EmptyState(
+                            symbol = R.drawable.ic_warning,
+                            title = stringResource(R.string.folder_failed).withCode(current.code),
+                            modifier = Modifier
+                                .heightIn(min = emptyMinHeight)
+                                .animateItem(fade, placement, fade)
+                        )
+                    }
+                    is Listing.Loaded if current.entries.isEmpty() -> item(key = EMPTY, contentType = EMPTY) {
+                        EmptyState(
+                            symbol = R.drawable.ic_folder,
+                            title = stringResource(R.string.folder_empty),
+                            modifier = Modifier
+                                .heightIn(min = emptyMinHeight)
+                                .animateItem(fade, placement, fade)
+                        )
+                    }
+                    is Listing.Loaded -> itemsIndexed(
+                        items = current.entries,
+                        key = { _, entry -> entry.uri.toString() },
+                        contentType = { _, entry -> entry.kind }
+                    ) { index, entry ->
+                        val saved = if (entry.kind == Kind.Video) progress[entry.uri.toString() to entry.size] else null
+                        EntryItem(
+                            entry = entry,
+                            saved = saved,
+                            index = index,
+                            count = current.entries.size,
+                            thumbnails = thumbnails,
+                            thumbnailSize = thumbnailSize,
+                            onClick = when (entry.kind) {
+                                Kind.Folder -> {
+                                    { onOpen(Screen.Folder(entry.uri.toString(), entry.name)) }
+                                }
+                                Kind.Video -> {
+                                    { onOpen(Screen.Player(entry.uri.toString())) }
+                                }
+                                Kind.File -> null
+                            },
+                            modifier = Modifier
+                                .animateItem(fade, placement, fade)
+                                .then(if (index == 0) reveal.modifier else Modifier)
+                        )
+                    }
                 }
+            }
+
+            AnimatedVisibility(
+                visible = listing is Listing.Loading,
+                enter = fadeIn(fade),
+                exit = fadeOut(fade),
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .padding(contentPadding)
+            ) {
+                LoadingIndicator()
             }
         }
     }

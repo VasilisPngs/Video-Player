@@ -147,6 +147,12 @@ class AccessibilityTest {
     }
 
     @Test
+    fun loadingFolder() {
+        showFolder(Listing.Loading)
+        checkLightAndDark()
+    }
+
+    @Test
     fun failedFolder() {
         showFolder(Listing.Failed(ErrorCode.Named("STATUS_ACCESS_DENIED")))
         checkLightAndDark()

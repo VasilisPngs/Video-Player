@@ -11,6 +11,7 @@ import android.util.Size
 import androidx.activity.compose.ReportDrawnWhen
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -128,70 +129,78 @@ internal fun HomeContent(
 
     ReportDrawnWhen { loaded }
 
-    ListScreen(title = stringResource(R.string.home), focus = focus, onBack = null, listState = listState, barState = barState, hasContent = hasContent, snackbarHost = snackbarHost) { contentPadding, nestedScroll, reveal ->
-        if (empty) {
-            EmptyState(symbol = R.drawable.ic_usb, title = stringResource(R.string.usb_empty), contentPadding = contentPadding)
-        } else {
-            LazyColumn(
-                state = listState,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .nestedScroll(nestedScroll)
-                    .focusRequester(focus)
-                    .focusRestorer(),
-                contentPadding = contentPadding,
-                verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)
-            ) {
-                if (!loaded) return@LazyColumn
-                if (progress.isNotEmpty()) {
-                    item(key = "continue", contentType = HEADER) {
-                        SectionHeader(text = stringResource(R.string.continue_watching), modifier = Modifier.animateItem(fade, placement, fade))
+    ListScreen(title = stringResource(R.string.home), focus = focus, onBack = null, listState = listState, barState = barState, hasContent = hasContent, snackbarHost = snackbarHost) { contentPadding, emptyMinHeight, nestedScroll, reveal ->
+        LazyColumn(
+            state = listState,
+            modifier = Modifier
+                .fillMaxSize()
+                .nestedScroll(nestedScroll)
+                .focusRequester(focus)
+                .focusRestorer(),
+            contentPadding = contentPadding,
+            verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)
+        ) {
+            if (!loaded) return@LazyColumn
+            if (empty) {
+                item(key = EMPTY, contentType = EMPTY) {
+                    EmptyState(
+                        symbol = R.drawable.ic_usb,
+                        title = stringResource(R.string.usb_empty),
+                        modifier = Modifier
+                            .heightIn(min = emptyMinHeight)
+                            .animateItem(fade, placement, fade)
+                    )
+                }
+                return@LazyColumn
+            }
+            if (progress.isNotEmpty()) {
+                item(key = "continue", contentType = HEADER) {
+                    SectionHeader(text = stringResource(R.string.continue_watching), modifier = Modifier.animateItem(fade, placement, fade))
+                }
+                itemsIndexed(progress, key = { _, item -> "${item.uri}#${item.size}" }, contentType = { _, _ -> ROW }) { index, item ->
+                    val key = "${item.uri}#${item.size}"
+                    val rowFocus = remember { FocusRequester() }
+                    DisposableEffect(rowRequesters, key) {
+                        rowRequesters[key] = rowFocus
+                        onDispose { rowRequesters.remove(key) }
                     }
-                    itemsIndexed(progress, key = { _, item -> "${item.uri}#${item.size}" }, contentType = { _, _ -> ROW }) { index, item ->
-                        val key = "${item.uri}#${item.size}"
-                        val rowFocus = remember { FocusRequester() }
-                        DisposableEffect(rowRequesters, key) {
-                            rowRequesters[key] = rowFocus
-                            onDispose { rowRequesters.remove(key) }
-                        }
-                        val neighborKey = progress.getOrNull(index + 1)?.let { "${it.uri}#${it.size}" }
-                            ?: progress.getOrNull(index - 1)?.let { "${it.uri}#${it.size}" }
-                        ContinueItem(
-                            item = item,
-                            index = index,
-                            count = progress.size,
-                            rowFocus = rowFocus,
-                            focusNeighborRow = { neighborKey?.let(rowRequesters::get)?.requestFocus() == true },
-                            thumbnails = thumbnails,
-                            thumbnailSize = thumbnailSize,
-                            onClick = { onOpen(Screen.Player(item.uri)) },
-                            onRemove = { onForget(item.uri) },
-                            modifier = (if (index == 0) reveal.modifier else Modifier).animateItem(fade, placement, fade)
+                    val neighborKey = progress.getOrNull(index + 1)?.let { "${it.uri}#${it.size}" }
+                        ?: progress.getOrNull(index - 1)?.let { "${it.uri}#${it.size}" }
+                    ContinueItem(
+                        item = item,
+                        index = index,
+                        count = progress.size,
+                        rowFocus = rowFocus,
+                        focusNeighborRow = { neighborKey?.let(rowRequesters::get)?.requestFocus() == true },
+                        thumbnails = thumbnails,
+                        thumbnailSize = thumbnailSize,
+                        onClick = { onOpen(Screen.Player(item.uri)) },
+                        onRemove = { onForget(item.uri) },
+                        modifier = (if (index == 0) reveal.modifier else Modifier).animateItem(fade, placement, fade)
+                    )
+                }
+            }
+            if (sources > 0) {
+                item(key = "sources", contentType = HEADER) {
+                    SectionHeader(text = stringResource(R.string.sources), modifier = Modifier.animateItem(fade, placement, fade))
+                }
+                if (!allFiles) {
+                    item(key = "all-files", contentType = ROW) {
+                        AllFilesItem(
+                            count = sources,
+                            onClick = onAllFiles,
+                            modifier = (if (progress.isEmpty() && onAllFiles != null) reveal.modifier else Modifier).animateItem(fade, placement, fade)
                         )
                     }
                 }
-                if (sources > 0) {
-                    item(key = "sources", contentType = HEADER) {
-                        SectionHeader(text = stringResource(R.string.sources), modifier = Modifier.animateItem(fade, placement, fade))
-                    }
-                    if (!allFiles) {
-                        item(key = "all-files", contentType = ROW) {
-                            AllFilesItem(
-                                count = sources,
-                                onClick = onAllFiles,
-                                modifier = (if (progress.isEmpty() && onAllFiles != null) reveal.modifier else Modifier).animateItem(fade, placement, fade)
-                            )
-                        }
-                    }
-                    itemsIndexed(usb, key = { _, volume -> volume.uri.toString() }, contentType = { _, _ -> ROW }) { index, volume ->
-                        VolumeItem(
-                            volume = volume,
-                            index = warning + index,
-                            count = sources,
-                            onClick = { onOpen(Screen.Folder(volume.uri.toString(), volume.name)) },
-                            modifier = (if (progress.isEmpty() && (allFiles || onAllFiles == null) && index == 0) reveal.modifier else Modifier).animateItem(fade, placement, fade)
-                        )
-                    }
+                itemsIndexed(usb, key = { _, volume -> volume.uri.toString() }, contentType = { _, _ -> ROW }) { index, volume ->
+                    VolumeItem(
+                        volume = volume,
+                        index = warning + index,
+                        count = sources,
+                        onClick = { onOpen(Screen.Folder(volume.uri.toString(), volume.name)) },
+                        modifier = (if (progress.isEmpty() && (allFiles || onAllFiles == null) && index == 0) reveal.modifier else Modifier).animateItem(fade, placement, fade)
+                    )
                 }
             }
         }
@@ -327,3 +336,4 @@ internal fun Context.open(intent: Intent) {
 
 internal const val HEADER = "header"
 internal const val ROW = "row"
+internal const val EMPTY = "empty"

@@ -72,7 +72,7 @@ internal fun SettingsContent(
     val fade = motion.defaultEffectsSpec<Float>()
     val placement = motion.defaultSpatialSpec<IntOffset>()
 
-    ListScreen(title = stringResource(R.string.settings), focus = focus, onBack = null, listState = listState, barState = barState, snackbarHost = snackbarHost) { contentPadding, nestedScroll, reveal ->
+    ListScreen(title = stringResource(R.string.settings), focus = focus, onBack = null, listState = listState, barState = barState, snackbarHost = snackbarHost) { contentPadding, _, nestedScroll, reveal ->
         LazyColumn(
             state = listState,
             modifier = Modifier

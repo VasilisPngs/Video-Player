@@ -11,6 +11,7 @@ import androidx.annotation.DrawableRes
 import androidx.annotation.OptIn
 import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.CapturedAnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.focusable
@@ -18,6 +19,7 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
@@ -26,11 +28,14 @@ import androidx.compose.foundation.layout.add
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -269,14 +274,18 @@ private fun PlayerContent(
     var lastSeekKey by remember { mutableStateOf<Key?>(null) }
     var lastSeekAt by remember { mutableLongStateOf(0L) }
     var seekStreak by remember { mutableIntStateOf(0) }
+    var seekEvent by remember { mutableIntStateOf(0) }
+    var seekFeedback by remember { mutableStateOf<Pair<Long, Int>?>(null) }
     val root = remember { FocusRequester() }
     val playFocus = remember { FocusRequester() }
     val playing = !playPause.showPlay
+    val fade = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
     val hide = {
         root.requestFocus()
         controls = false
         syncing = false
         scrubbing = false
+        seekFeedback = null
     }
 
     DisposableEffect(player) {
@@ -314,7 +323,15 @@ private fun PlayerContent(
             controls = false
             syncing = false
             scrubbing = false
+            seekFeedback = null
             menu = null
+        }
+    }
+
+    LaunchedEffect(seekFeedback) {
+        if (seekFeedback != null) {
+            delay(SEEK_STREAK_WINDOW_MS)
+            seekFeedback = null
         }
     }
 
@@ -368,13 +385,23 @@ private fun PlayerContent(
                         lastSeekAt = now
                         val step = seekStepMs(seekStreak)
                         val forward = event.key == Key.DirectionRight
+                        val delta = if (forward) step else -step
                         if (step == BASE_SEEK_STEP_MS) {
-                            if (forward) seekForward.onClick() else seekBack.onClick()
+                            if (forward) {
+                                if (seekForward.isEnabled) {
+                                    seekForward.onClick()
+                                    seekFeedback = delta to ++seekEvent
+                                }
+                            } else if (seekBack.isEnabled) {
+                                seekBack.onClick()
+                                seekFeedback = delta to ++seekEvent
+                            }
                         } else if (player.isCommandAvailable(Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM)) {
                             val duration = player.duration
-                            val raw = player.currentPosition + if (forward) step else -step
+                            val raw = player.currentPosition + delta
                             val target = if (duration != C.TIME_UNSET && duration > 0L) raw.coerceIn(0L, duration) else raw.coerceAtLeast(0L)
                             player.seekTo(target)
+                            seekFeedback = delta to ++seekEvent
                         }
                         controls = true
                     }
@@ -393,12 +420,19 @@ private fun PlayerContent(
             surfaceType = SURFACE_TYPE_SURFACE_VIEW,
             subtitles = { Subtitles(player = player) }
         )
-        if (playPause.showBuffering && playbackError == null) LoadingIndicator(modifier = Modifier.align(Alignment.Center))
+        AnimatedVisibility(
+            visible = playPause.showBuffering && playbackError == null,
+            modifier = Modifier.align(Alignment.Center),
+            enter = fadeIn(fade),
+            exit = fadeOut(fade)
+        ) {
+            LoadingIndicator()
+        }
         AnimatedVisibility(
             visible = controls,
             modifier = Modifier.matchParentSize(),
-            enter = fadeIn(MaterialTheme.motionScheme.defaultEffectsSpec()),
-            exit = fadeOut(MaterialTheme.motionScheme.defaultEffectsSpec())
+            enter = fadeIn(fade),
+            exit = fadeOut(fade)
         ) {
             Box(modifier = Modifier.fillMaxSize()) {
                 Controls(
@@ -421,43 +455,74 @@ private fun PlayerContent(
                 )
             }
         }
-        if (syncing) {
+        CapturedAnimatedVisibility(
+            visible = seekFeedback != null && !syncing,
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .windowInsetsPadding(insets.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)),
+            enter = fadeIn(fade),
+            exit = fadeOut(fade)
+        ) {
+            seekFeedback?.let { (delta, _) -> SeekStepBadge(deltaMs = delta) }
+        }
+        CapturedAnimatedVisibility(
+            visible = syncing,
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .windowInsetsPadding(insets.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)),
+            enter = fadeIn(fade),
+            exit = fadeOut(fade)
+        ) {
             SubtitleSync(
                 delayMs = subtitleDelay,
                 onShift = viewModel::shiftSubtitles,
-                onClose = hide,
-                modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    .windowInsetsPadding(insets.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
+                onClose = hide
             )
         }
-        next?.let { upcoming ->
-            NextVideo(
-                name = upcoming.fileName,
-                onPlay = {
-                    viewModel.stop(player)
-                    player.stop()
-                    onNext(upcoming)
-                },
-                onCancel = {
-                    next = null
-                    exit()
-                },
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .windowInsetsPadding(insets.only(WindowInsetsSides.Bottom + WindowInsetsSides.End))
-            )
+        CapturedAnimatedVisibility(
+            visible = next != null,
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .windowInsetsPadding(insets.only(WindowInsetsSides.Bottom + WindowInsetsSides.End)),
+            enter = fadeIn(fade),
+            exit = fadeOut(fade)
+        ) {
+            next?.let { upcoming ->
+                NextVideo(
+                    name = upcoming.fileName,
+                    onPlay = {
+                        viewModel.stop(player)
+                        player.stop()
+                        onNext(upcoming)
+                    },
+                    onCancel = {
+                        next = null
+                        exit()
+                    }
+                )
+            }
         }
-        frameRateNotice?.let { notice ->
-            FrameRateNotice(
-                onPlay = { notice.complete(Unit) },
-                modifier = Modifier
-                    .align(Alignment.Center)
-                    .windowInsetsPadding(insets)
-            )
+        CapturedAnimatedVisibility(
+            visible = frameRateNotice != null,
+            modifier = Modifier
+                .align(Alignment.Center)
+                .windowInsetsPadding(insets),
+            enter = fadeIn(fade),
+            exit = fadeOut(fade)
+        ) {
+            frameRateNotice?.let { notice ->
+                FrameRateNotice(onPlay = { notice.complete(Unit) })
+            }
         }
-        playbackError?.let {
-            PlaybackError(code = it, insets = insets, onBack = onExit)
+        CapturedAnimatedVisibility(
+            visible = playbackError != null,
+            modifier = Modifier.matchParentSize(),
+            enter = fadeIn(fade),
+            exit = fadeOut(fade)
+        ) {
+            playbackError?.let {
+                PlaybackError(code = it, insets = insets, onBack = onExit)
+            }
         }
     }
 
@@ -776,15 +841,45 @@ private fun FrameRateNotice(onPlay: () -> Unit, modifier: Modifier = Modifier) {
 }
 
 @Composable
+private fun SeekStepBadge(deltaMs: Long, modifier: Modifier = Modifier) {
+    val seconds = (deltaMs / 1_000L).toInt()
+    val label = if (seconds % 60 == 0) {
+        stringResource(R.string.seek_minutes, seconds / 60)
+    } else {
+        stringResource(R.string.seek_seconds, seconds)
+    }
+    Surface(
+        modifier = modifier,
+        shape = MaterialTheme.shapes.full,
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        contentColor = MaterialTheme.colorScheme.onSurface
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = TABULAR_FIGURES),
+            modifier = Modifier.padding(horizontal = ContentMargin, vertical = SmallSpacing)
+        )
+    }
+}
+
+@Composable
 private fun PlaybackError(code: ErrorCode, insets: WindowInsets, onBack: () -> Unit) {
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { focus.requestFocus() }
     Box(modifier = Modifier.fillMaxSize()) {
-        EmptyState(
-            symbol = R.drawable.ic_warning,
-            title = stringResource(R.string.playback_failed).withCode(code),
-            contentPadding = insets.asPaddingValues()
-        )
+        BoxWithConstraints(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(insets.asPaddingValues())
+        ) {
+            EmptyState(
+                symbol = R.drawable.ic_warning,
+                title = stringResource(R.string.playback_failed).withCode(code),
+                modifier = Modifier
+                    .verticalScroll(rememberScrollState())
+                    .heightIn(min = maxHeight)
+            )
+        }
         BarAction(
             icon = R.drawable.ic_arrow_back,
             label = stringResource(R.string.back),

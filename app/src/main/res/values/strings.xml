@@ -39,6 +39,8 @@
     <string name="pause">Pause</string>
     <string name="rewind">Rewind 10 seconds</string>
     <string name="fast_forward">Fast forward 10 seconds</string>
+    <string name="seek_seconds">%1$+d s</string>
+    <string name="seek_minutes">%1$+d min</string>
     <string name="audio">Audio</string>
     <string name="subtitles">Subtitles</string>
     <string name="subtitle_sync">Subtitle sync</string>

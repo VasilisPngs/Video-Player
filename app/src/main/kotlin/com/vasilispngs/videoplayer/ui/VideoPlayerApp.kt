@@ -25,10 +25,8 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.exclude
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.onConsumedWindowInsetsChanged
 import androidx.compose.foundation.layout.only
@@ -114,6 +112,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.coerceAtLeast
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
@@ -127,6 +126,7 @@ import androidx.navigation3.runtime.NavBackStack
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
+import androidx.navigation3.scene.Scene
 import androidx.navigation3.ui.NavDisplay
 import androidx.window.core.layout.WindowSizeClass
 import com.vasilispngs.videoplayer.AppContainer
@@ -155,6 +155,7 @@ private val TvOverscanVertical = 27.dp
 private val DialogBlurRadius = 15.dp
 private const val BLURRED_SCRIM_ALPHA = 0.2f
 internal const val TABULAR_FIGURES = "tnum"
+private const val TAB_METADATA = "tab"
 
 @Serializable
 sealed interface Screen : NavKey {
@@ -170,6 +171,8 @@ sealed interface Screen : NavKey {
     @Serializable
     data class Player(val uri: String) : Screen
 }
+
+private fun <T : Any> Scene<T>.tab(): Any? = entries.lastOrNull()?.metadata?.get(TAB_METADATA)
 
 private class TopLevelItem(
     @StringRes val labelRes: Int,
@@ -283,7 +286,7 @@ private fun Library(
     var homeHasContent by remember { mutableStateOf(false) }
     var folderHasContent by remember { mutableStateOf(false) }
     val coroutineScope = rememberCoroutineScope()
-    var tabSwitch by remember { mutableStateOf(false) }
+    var focusHomeOnOpen by remember { mutableStateOf(true) }
 
     LaunchedEffect(selfUpdate) {
         if (selfUpdate == SelfUpdate.Idle) return@LaunchedEffect
@@ -326,18 +329,18 @@ private fun Library(
     }
     val open: (Screen) -> Unit = { screen ->
         if (backStack.last() != screen) {
-            tabSwitch = false
+            focusHomeOnOpen = true
             backStack.add(screen)
         }
     }
     val goBack: () -> Unit = {
-        tabSwitch = false
+        focusHomeOnOpen = true
         backStack.removeLastOrNull()
     }
     val navigate: (Screen) -> Unit = { screen ->
         when {
             screen != current -> {
-                tabSwitch = true
+                focusHomeOnOpen = false
                 backStack.subList(1, backStack.size).clear()
                 if (screen != Screen.Home) backStack.add(screen)
             }
@@ -392,17 +395,29 @@ private fun Library(
             onBack = goBack,
             entryDecorators = listOf(rememberSaveableStateHolderNavEntryDecorator(), rememberViewModelStoreNavEntryDecorator()),
             transitionSpec = {
-                if (tabSwitch) FadeThroughNavigationTransitions.transform() else HorizontalSharedAxisNavigationTransitions.forwardTransform()
+                if (initialState.tab() != targetState.tab()) {
+                    FadeThroughNavigationTransitions.transform()
+                } else {
+                    HorizontalSharedAxisNavigationTransitions.forwardTransform()
+                }
             },
             popTransitionSpec = {
-                if (tabSwitch) FadeThroughNavigationTransitions.transform() else HorizontalSharedAxisNavigationTransitions.backwardTransform()
+                if (initialState.tab() != targetState.tab()) {
+                    FadeThroughNavigationTransitions.transform()
+                } else {
+                    HorizontalSharedAxisNavigationTransitions.backwardTransform()
+                }
             },
             predictivePopTransformSpec = { backEvent ->
-                HorizontalSharedAxisNavigationTransitions.predictiveBackTransform(backEvent, density, scrimColor)
+                if (initialState.tab() != targetState.tab()) {
+                    FadeThroughNavigationTransitions.predictiveBackTransform(backEvent, density)
+                } else {
+                    HorizontalSharedAxisNavigationTransitions.predictiveBackTransform(backEvent, density, scrimColor)
+                }
             },
             entryProvider = entryProvider {
-                entry<Screen.Home> {
-                    val focusOnOpen = remember { !tabSwitch }
+                entry<Screen.Home>(metadata = mapOf(TAB_METADATA to Screen.Home)) {
+                    val focusOnOpen = remember { focusHomeOnOpen }
                     HomeScreen(
                         viewModel = viewModel,
                         thumbnails = container.thumbnails,
@@ -419,7 +434,7 @@ private fun Library(
                         onFocusContent = { homeHasContent = it }
                     )
                 }
-                entry<Screen.Settings> {
+                entry<Screen.Settings>(metadata = mapOf(TAB_METADATA to Screen.Settings)) {
                     SettingsScreen(
                         viewModel = viewModel,
                         themeMode = themeMode,
@@ -433,8 +448,8 @@ private fun Library(
                         }
                     )
                 }
-                entry<Screen.Folder> { key ->
-                    val folder = viewModel { FolderViewModel(key.uri.toUri(), container.library, container.playback) }
+                entry<Screen.Folder>(metadata = mapOf(TAB_METADATA to Screen.Home)) { key ->
+                    val folder = viewModel { FolderViewModel(key.uri.toUri(), container.library, container.progress) }
                     val entryFocus = remember { FocusRequester() }
                     if (current == key) {
                         SideEffect { folderFocus = entryFocus }
@@ -475,7 +490,7 @@ internal fun ListScreen(
     snackbarFocus: FocusRequester? = null,
     snackbarAction: Boolean = false,
     snackbarHost: @Composable () -> Unit = {},
-    content: @Composable (contentPadding: PaddingValues, nestedScroll: NestedScrollConnection, reveal: TopReveal) -> Unit
+    content: @Composable (contentPadding: PaddingValues, emptyMinHeight: Dp, nestedScroll: NestedScrollConnection, reveal: TopReveal) -> Unit
 ) {
     val windowInfo = currentWindowAdaptiveInfoV2()
     val margin = if (windowInfo.windowSizeClass.isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_MEDIUM_LOWER_BOUND)) {
@@ -532,12 +547,13 @@ internal fun ListScreen(
                 end = padding.calculateEndPadding(layoutDirection) + sideMargin,
                 bottom = padding.calculateBottomPadding() + margin + with(density) { snackbarHeight.toDp() }
             )
+            val emptyMinHeight = (maxHeight - contentPadding.calculateTopPadding() - contentPadding.calculateBottomPadding()).coerceAtLeast(0.dp)
             val platformScroll = LocalBringIntoViewSpec.current
             val focusScroll = remember(platformScroll, density) { FocusScroll(platformScroll, density) }
             SideEffect { focusScroll.padding = contentPadding }
 
             CompositionLocalProvider(LocalBringIntoViewSpec provides focusScroll) {
-                content(contentPadding, scrollBehavior.nestedScrollConnection, reveal)
+                content(contentPadding, emptyMinHeight, scrollBehavior.nestedScrollConnection, reveal)
             }
         }
     }
@@ -600,41 +616,33 @@ internal fun BarAction(
 }
 
 @Composable
-internal fun EmptyState(@DrawableRes symbol: Int, title: String, contentPadding: PaddingValues, message: String? = null) {
-    BoxWithConstraints(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(contentPadding)
+internal fun EmptyState(@DrawableRes symbol: Int, title: String, modifier: Modifier = Modifier, message: String? = null) {
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = ContentMargin, vertical = EmptyPadding),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(SmallSpacing, Alignment.CenterVertically)
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .heightIn(min = maxHeight)
-                .padding(horizontal = ContentMargin, vertical = EmptyPadding),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(SmallSpacing, Alignment.CenterVertically)
-        ) {
-            Icon(
-                painter = painterResource(symbol),
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(EmptyIconSize)
-            )
+        Icon(
+            painter = painterResource(symbol),
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(EmptyIconSize)
+        )
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleLarge,
+            color = MaterialTheme.colorScheme.onSurface,
+            textAlign = TextAlign.Center
+        )
+        if (message != null) {
             Text(
-                text = title,
-                style = MaterialTheme.typography.titleLarge,
-                color = MaterialTheme.colorScheme.onSurface,
+                text = message,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center
             )
-            if (message != null) {
-                Text(
-                    text = message,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center
-                )
-            }
         }
     }
 }

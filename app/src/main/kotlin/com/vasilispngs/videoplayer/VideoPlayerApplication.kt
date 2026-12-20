@@ -8,11 +8,18 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import com.vasilispngs.videoplayer.data.AppDatabase
 import com.vasilispngs.videoplayer.data.AppPreferences
 import com.vasilispngs.videoplayer.data.Library
+import com.vasilispngs.videoplayer.data.Playback
 import com.vasilispngs.videoplayer.data.SelfUpdater
 import com.vasilispngs.videoplayer.data.Thumbnails
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
+
+private const val STOP_TIMEOUT_MILLIS = 5_000L
 
 class VideoPlayerApplication : Application() {
     val container by lazy { AppContainer(this) }
@@ -31,6 +38,9 @@ class AppContainer(context: Context) {
 
     val preferences = AppPreferences(context)
     val playback = database.playback()
+    val progress: StateFlow<Map<Pair<String, Long>, Playback>> = playback.all()
+        .map { rows -> rows.associateBy { it.uri to it.size } }
+        .stateIn(scope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), emptyMap())
     val library = Library(context)
     val thumbnails = Thumbnails(context)
     val selfUpdater = SelfUpdater(context, scope, { http.openConnection(it) })

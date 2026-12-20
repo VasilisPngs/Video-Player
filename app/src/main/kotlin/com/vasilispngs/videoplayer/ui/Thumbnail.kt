@@ -3,6 +3,9 @@ package com.vasilispngs.videoplayer.ui
 import android.net.Uri
 import android.util.Size
 import androidx.annotation.DrawableRes
+import androidx.compose.animation.CapturedAnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -37,6 +40,7 @@ internal fun Thumbnail(video: Uri?, @DrawableRes icon: Int, thumbnails: Thumbnai
     val image by produceState(video?.let { thumbnails.cached(it, size) }, video, size) {
         value = video?.let { thumbnails.cached(it, size) ?: thumbnails.load(it, size) }
     }
+    val fade = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
     Box(
         modifier = Modifier
             .size(ThumbnailWidth, ThumbnailHeight)
@@ -44,11 +48,17 @@ internal fun Thumbnail(video: Uri?, @DrawableRes icon: Int, thumbnails: Thumbnai
             .background(MaterialTheme.colorScheme.surfaceContainerHighest),
         contentAlignment = Alignment.Center
     ) {
+        Icon(painter = painterResource(icon), contentDescription = null)
         val frame = image
-        if (frame != null) {
-            Image(bitmap = frame, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-        } else {
-            Icon(painter = painterResource(icon), contentDescription = null)
+        CapturedAnimatedVisibility(
+            visible = frame != null,
+            modifier = Modifier.fillMaxSize(),
+            enter = fadeIn(fade),
+            exit = fadeOut(fade)
+        ) {
+            frame?.let {
+                Image(bitmap = it, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+            }
         }
     }
 }
