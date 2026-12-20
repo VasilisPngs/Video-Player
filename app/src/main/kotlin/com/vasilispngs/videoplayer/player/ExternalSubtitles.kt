@@ -15,7 +15,7 @@ private val SUBTITLE_TYPES = mapOf(
     "ssa" to MimeTypes.TEXT_SSA,
     "vtt" to MimeTypes.TEXT_VTT
 )
-private val SUBTITLE_SEPARATORS = setOf('.', '_', '-', ' ')
+private val SUBTITLE_SEPARATORS = setOf('.', '_', '-')
 private val SUBTITLE_DIRS = setOf("subs", "subtitles")
 internal const val GREEK = "el"
 private const val ENGLISH = "en"

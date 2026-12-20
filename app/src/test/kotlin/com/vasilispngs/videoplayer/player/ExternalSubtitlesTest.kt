@@ -78,21 +78,19 @@ class ExternalSubtitlesTest {
     }
 
     @Test
-    fun `matches subtitles separated by underscores, hyphens, spaces, and inside Subs subfolders`() = runTest {
+    fun `matches subtitles separated by underscores, hyphens, and inside Subs subfolders`() = runTest {
         write("Movie.mkv", "")
         write("Movie_el.srt", ENGLISH_TEXT)
         write("Movie-en.srt", ENGLISH_TEXT)
-        write("Movie Greek.srt", ENGLISH_TEXT)
         val subs = folder.newFolder("Subs")
         subs.resolve("2_Greek.srt").writeText(ENGLISH_TEXT)
         val siblings = library.list(Uri.fromFile(folder.root))
 
         val subtitles = library.externalSubtitles("Movie.mkv", siblings).associateBy { it.id }
 
-        assertEquals(setOf("Movie_el.srt", "Movie-en.srt", "Movie Greek.srt", "Subs/2_Greek.srt"), subtitles.keys)
+        assertEquals(setOf("Movie_el.srt", "Movie-en.srt", "Subs/2_Greek.srt"), subtitles.keys)
         assertEquals("el", subtitles.getValue("Movie_el.srt").language)
         assertEquals("en", subtitles.getValue("Movie-en.srt").language)
-        assertEquals("el", subtitles.getValue("Movie Greek.srt").language)
         assertEquals("el", subtitles.getValue("Subs/2_Greek.srt").language)
     }
 
