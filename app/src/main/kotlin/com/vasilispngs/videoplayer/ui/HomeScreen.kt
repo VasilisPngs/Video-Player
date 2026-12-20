@@ -3,6 +3,7 @@ package com.vasilispngs.videoplayer.ui
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Environment
 import android.provider.Settings
@@ -23,6 +24,7 @@ import androidx.compose.material3.SegmentedListItem
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -122,6 +124,7 @@ internal fun HomeContent(
     val motion = MaterialTheme.motionScheme
     val fade = motion.defaultEffectsSpec<Float>()
     val placement = motion.defaultSpatialSpec<IntOffset>()
+    val rowRequesters = remember { HashMap<String, FocusRequester>() }
 
     ReportDrawnWhen { loaded }
 
@@ -145,10 +148,20 @@ internal fun HomeContent(
                         SectionHeader(text = stringResource(R.string.continue_watching), modifier = Modifier.animateItem(fade, placement, fade))
                     }
                     itemsIndexed(progress, key = { _, item -> "${item.uri}#${item.size}" }, contentType = { _, _ -> ROW }) { index, item ->
+                        val key = "${item.uri}#${item.size}"
+                        val rowFocus = remember { FocusRequester() }
+                        DisposableEffect(rowRequesters, key) {
+                            rowRequesters[key] = rowFocus
+                            onDispose { rowRequesters.remove(key) }
+                        }
+                        val neighborKey = progress.getOrNull(index + 1)?.let { "${it.uri}#${it.size}" }
+                            ?: progress.getOrNull(index - 1)?.let { "${it.uri}#${it.size}" }
                         ContinueItem(
                             item = item,
                             index = index,
                             count = progress.size,
+                            rowFocus = rowFocus,
+                            focusNeighborRow = { neighborKey?.let(rowRequesters::get)?.requestFocus() == true },
                             thumbnails = thumbnails,
                             thumbnailSize = thumbnailSize,
                             onClick = { onOpen(Screen.Player(item.uri)) },
@@ -191,6 +204,8 @@ private fun ContinueItem(
     item: Playback,
     index: Int,
     count: Int,
+    rowFocus: FocusRequester,
+    focusNeighborRow: () -> Boolean,
     thumbnails: Thumbnails,
     thumbnailSize: Size,
     onClick: () -> Unit,
@@ -200,14 +215,14 @@ private fun ContinueItem(
     val video = remember(item.uri) { item.uri.toUri() }
     val title = video.fileName
     val removeLabel = stringResource(R.string.remove_named, title)
-    val (row, remove) = remember { FocusRequester.createRefs() }
+    val remove = remember { FocusRequester() }
     val focusManager = LocalFocusManager.current
     val inputModeManager = LocalInputModeManager.current
     SegmentedListItem(
         onClick = onClick,
         shapes = ListItemDefaults.segmentedShapes(index, count),
         modifier = modifier
-            .focusRequester(row)
+            .focusRequester(rowFocus)
             .focusProperties {
                 end = remove
                 onEnter = {
@@ -220,7 +235,7 @@ private fun ContinueItem(
             ActionTooltip(label = removeLabel) {
                 IconButton(
                     onClick = {
-                        if (inputModeManager.inputMode == InputMode.Keyboard) {
+                        if (inputModeManager.inputMode == InputMode.Keyboard && !focusNeighborRow()) {
                             val _ = focusManager.moveFocus(FocusDirection.Down) || focusManager.moveFocus(FocusDirection.Up)
                         }
                         onRemove()
@@ -229,7 +244,7 @@ private fun ContinueItem(
                     modifier = Modifier
                         .focusRequester(remove)
                         .focusProperties {
-                            start = row
+                            start = rowFocus
                             end = FocusRequester.Cancel
                         }
                 ) {
@@ -301,7 +316,7 @@ private fun VolumeItem(volume: Volume, index: Int, count: Int, onClick: () -> Un
 
 internal fun Context.allFilesSettings(): Intent? =
     Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.fromParts("package", packageName, null))
-        .takeIf { it.resolveActivity(packageManager) != null }
+        .takeIf { packageManager.resolveActivity(it, PackageManager.ResolveInfoFlags.of(0)) != null }
 
 internal fun Context.open(intent: Intent) {
     try {

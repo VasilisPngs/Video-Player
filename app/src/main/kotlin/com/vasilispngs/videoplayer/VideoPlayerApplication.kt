@@ -1,10 +1,8 @@
 package com.vasilispngs.videoplayer
 
 import android.app.Application
-import android.app.LocaleManager
 import android.content.Context
 import android.net.http.HttpEngine
-import android.os.LocaleList
 import androidx.compose.material3.ComposeMaterial3Flags
 import androidx.compose.material3.ExperimentalMaterial3Api
 import com.vasilispngs.videoplayer.data.AppDatabase
@@ -23,9 +21,6 @@ class VideoPlayerApplication : Application() {
     override fun onCreate() {
         super.onCreate()
         ComposeMaterial3Flags.isSnackbarStylingFixEnabled = true
-        getSystemService(LocaleManager::class.java).run {
-            if (!applicationLocales.isEmpty) applicationLocales = LocaleList.getEmptyLocaleList()
-        }
     }
 }
 

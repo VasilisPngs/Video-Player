@@ -25,11 +25,18 @@ data class Playback(
     @ColumnInfo(name = "position_ms") val positionMs: Long = 0,
     @ColumnInfo(name = "duration_ms") val durationMs: Long = 0,
     @ColumnInfo(name = "subtitle_delay_ms") val subtitleDelayMs: Long = 0,
-    @ColumnInfo(name = "updated_at") val updatedAt: Long = 0
+    @ColumnInfo(name = "updated_at") val updatedAt: Long = 0,
+    @ColumnInfo(name = "watched", defaultValue = "0") val watched: Boolean = false,
+    @ColumnInfo(name = "audio_track") val audioTrack: String? = null,
+    @ColumnInfo(name = "text_chosen", defaultValue = "0") val textChosen: Boolean = false,
+    @ColumnInfo(name = "text_track") val textTrack: String? = null
 )
 
 @Dao
 interface PlaybackDao {
+    @Query("SELECT * FROM playback")
+    fun all(): Flow<List<Playback>>
+
     @Query("SELECT * FROM playback WHERE position_ms > 0 ORDER BY updated_at DESC")
     fun inProgress(): Flow<List<Playback>>
 
@@ -45,10 +52,11 @@ interface PlaybackDao {
 
 @Database(
     entities = [Playback::class],
-    version = 3,
+    version = 4,
     autoMigrations = [
         AutoMigration(from = 1, to = 2, spec = AppDatabase.RemoveComputers::class),
-        AutoMigration(from = 2, to = 3, spec = AppDatabase.RemoveTrackChoices::class)
+        AutoMigration(from = 2, to = 3, spec = AppDatabase.RemoveTrackChoices::class),
+        AutoMigration(from = 3, to = 4)
     ]
 )
 abstract class AppDatabase : RoomDatabase() {

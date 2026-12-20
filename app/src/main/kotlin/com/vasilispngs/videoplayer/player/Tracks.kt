@@ -22,5 +22,17 @@ internal fun Player.selectText(group: Tracks.Group?) {
     }.build()
 }
 
+internal fun Tracks.Group.trackKey(): String {
+    val format = getTrackFormat(0)
+    return listOf(
+        format.id.orEmpty(),
+        format.language.orEmpty(),
+        format.label.orEmpty(),
+        format.sampleMimeType.orEmpty(),
+        format.channelCount.toString(),
+        format.roleFlags.toString()
+    ).joinToString("\u0000")
+}
+
 private fun Tracks.Group.override() =
     TrackSelectionOverride(mediaTrackGroup, (0 until length).firstOrNull(::isTrackSupported) ?: 0)

@@ -102,6 +102,23 @@ class DisplayModesTest {
                 preference = DisplayManager.MATCH_CONTENT_FRAMERATE_ALWAYS
             )
         )
+        assertEquals(
+            RefreshRateSwitch(23.976f, seamless = false),
+            refreshRateSwitchFor(
+                current = 60f,
+                available = listOf(60f, 24f, 23.976f),
+                seamless = floatArrayOf(24f),
+                frameRate = 23.976f,
+                preference = DisplayManager.MATCH_CONTENT_FRAMERATE_ALWAYS
+            )
+        )
+    }
+
+    @Test
+    fun `estimates 23_976 fps from millisecond-quantized frame deltas`() {
+        val deltas = List(17) { 42_000L } + List(7) { 41_000L }
+        val estimated = checkNotNull(estimateFrameRate(deltas))
+        assertEquals(23.976f, refreshRateFor(60f, TELEVISION, estimated))
     }
 
     @Test

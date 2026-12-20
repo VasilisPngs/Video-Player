@@ -442,7 +442,7 @@ private fun Library(
                     )
                 }
                 entry<Screen.Folder> { key ->
-                    val folder = viewModel { FolderViewModel(key.uri.toUri(), container.library) }
+                    val folder = viewModel { FolderViewModel(key.uri.toUri(), container.library, container.playback) }
                     val entryFocus = remember { FocusRequester() }
                     if (current == key) {
                         SideEffect { folderFocus = entryFocus }

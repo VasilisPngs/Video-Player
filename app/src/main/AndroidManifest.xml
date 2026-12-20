@@ -22,6 +22,9 @@
             <action android:name="android.settings.MANAGE_APP_ALL_FILES_ACCESS_PERMISSION" />
             <data android:scheme="package" />
         </intent>
+        <intent>
+            <action android:name="android.settings.CAPTIONING_SETTINGS" />
+        </intent>
     </queries>
 
     <application

@@ -4,6 +4,7 @@ package com.vasilispngs.videoplayer.ui
 
 import android.hardware.display.DisplayManager
 import android.net.Uri
+import android.os.SystemClock
 import android.text.format.DateUtils
 import android.view.accessibility.CaptioningManager
 import androidx.annotation.DrawableRes
@@ -54,6 +55,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -87,6 +89,7 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.media3.common.C
 import androidx.media3.common.Player
 import androidx.media3.common.Tracks
 import androidx.media3.common.text.SubtitleStyle
@@ -117,9 +120,8 @@ import com.vasilispngs.videoplayer.data.ErrorCode
 import com.vasilispngs.videoplayer.data.fileName
 import com.vasilispngs.videoplayer.player.audio
 import com.vasilispngs.videoplayer.player.buildPlayer
+import com.vasilispngs.videoplayer.player.detectFrameRate
 import com.vasilispngs.videoplayer.player.matchFrameRate
-import com.vasilispngs.videoplayer.player.selectAudio
-import com.vasilispngs.videoplayer.player.selectText
 import com.vasilispngs.videoplayer.player.text
 import com.vasilispngs.videoplayer.ui.theme.VideoPlayerTheme
 import kotlinx.coroutines.CompletableDeferred
@@ -131,6 +133,15 @@ import kotlin.time.Duration.Companion.seconds
 private const val NEXT_COUNTDOWN_SECONDS = 10
 private const val PROGRESS_TICK_MS = 1_000L
 private const val CHECKPOINT_INTERVAL_MS = 15_000L
+private const val SEEK_STREAK_WINDOW_MS = 1_000L
+private const val BASE_SEEK_STEP_MS = 10_000L
+
+internal fun seekStepMs(streak: Int): Long = when {
+    streak <= 3 -> BASE_SEEK_STEP_MS
+    streak <= 7 -> 30_000L
+    streak <= 12 -> 60_000L
+    else -> 300_000L
+}
 
 private enum class Menu { Audio, Subtitles }
 
@@ -160,8 +171,23 @@ fun PlayerScreen(viewModel: PlayerViewModel, onExit: () -> Unit, onNext: (Uri) -
         pausedOnResume = false
         player = exo
         val start = scope.launch {
-            pausedOnResume = viewModel.start(exo) { frameRate ->
+            val result = viewModel.start(exo) { frameRate ->
                 window?.matchFrameRate(displayManager, frameRate) { frameRateNotice = it }
+            }
+            pausedOnResume = result.pausedOnResume
+            if (result.detectFrameRate) {
+                val measured = exo.detectFrameRate()
+                var resumeAfterSwitch = false
+                window?.matchFrameRate(displayManager, measured) { notice ->
+                    if (notice != null) {
+                        resumeAfterSwitch = exo.playWhenReady
+                        exo.playWhenReady = false
+                    } else if (resumeAfterSwitch) {
+                        resumeAfterSwitch = false
+                        exo.playWhenReady = true
+                    }
+                    frameRateNotice = notice
+                }
             }
         }
         val checkpoint = scope.launch {
@@ -239,6 +265,9 @@ private fun PlayerContent(
     var tracks by remember(player) { mutableStateOf(player.currentTracks) }
     var interactions by remember { mutableIntStateOf(0) }
     var rootFocused by remember { mutableStateOf(false) }
+    var lastSeekKey by remember { mutableStateOf<Key?>(null) }
+    var lastSeekAt by remember { mutableLongStateOf(0L) }
+    var seekStreak by remember { mutableIntStateOf(0) }
     val root = remember { FocusRequester() }
     val playFocus = remember { FocusRequester() }
     val playing = !playPause.showPlay
@@ -328,7 +357,24 @@ private fun PlayerContent(
                         controls = !player.playWhenReady
                     }
                     Key.DirectionLeft, Key.DirectionRight -> {
-                        if (event.key == Key.DirectionLeft) seekBack.onClick() else seekForward.onClick()
+                        val now = SystemClock.elapsedRealtime()
+                        seekStreak = if (event.key == lastSeekKey && now - lastSeekAt <= SEEK_STREAK_WINDOW_MS) {
+                            seekStreak + 1
+                        } else {
+                            1
+                        }
+                        lastSeekKey = event.key
+                        lastSeekAt = now
+                        val step = seekStepMs(seekStreak)
+                        val forward = event.key == Key.DirectionRight
+                        if (step == BASE_SEEK_STEP_MS) {
+                            if (forward) seekForward.onClick() else seekBack.onClick()
+                        } else if (player.isCommandAvailable(Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM)) {
+                            val duration = player.duration
+                            val raw = player.currentPosition + if (forward) step else -step
+                            val target = if (duration != C.TIME_UNSET && duration > 0L) raw.coerceIn(0L, duration) else raw.coerceAtLeast(0L)
+                            player.seekTo(target)
+                        }
                         controls = true
                     }
                     Key.DirectionUp, Key.DirectionDown -> {
@@ -392,6 +438,10 @@ private fun PlayerContent(
                     player.stop()
                     onNext(upcoming)
                 },
+                onCancel = {
+                    next = null
+                    exit()
+                },
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
                     .windowInsetsPadding(insets.only(WindowInsetsSides.Bottom + WindowInsetsSides.End))
@@ -418,7 +468,7 @@ private fun PlayerContent(
             onDismiss = { menu = null },
             onSelect = { group ->
                 menu = null
-                group?.let(player::selectAudio)
+                group?.let { viewModel.selectAudio(player, it) }
             },
             label = { group -> group?.let { trackName(it) }.orEmpty() }
         )
@@ -431,7 +481,7 @@ private fun PlayerContent(
                 onDismiss = { menu = null },
                 onSelect = {
                     menu = null
-                    player.selectText(it)
+                    viewModel.selectText(player, it)
                 },
                 label = { group -> group?.let { trackName(it) } ?: stringResource(R.string.subtitles_off) },
                 extraButton = {
@@ -674,7 +724,7 @@ private fun SubtitleSync(
 }
 
 @Composable
-private fun NextVideo(name: String, onPlay: () -> Unit, modifier: Modifier = Modifier) {
+private fun NextVideo(name: String, onPlay: () -> Unit, onCancel: () -> Unit, modifier: Modifier = Modifier) {
     val focus = remember { FocusRequester() }
     var remaining by remember { mutableIntStateOf(NEXT_COUNTDOWN_SECONDS) }
     val play by rememberUpdatedState(onPlay)
@@ -695,8 +745,13 @@ private fun NextVideo(name: String, onPlay: () -> Unit, modifier: Modifier = Mod
                 style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = TABULAR_FIGURES),
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
-            Button(onClick = onPlay, shapes = ButtonDefaults.shapes(), modifier = Modifier.focusRequester(focus)) {
-                Text(text = stringResource(R.string.play))
+            Row(horizontalArrangement = Arrangement.spacedBy(SmallSpacing)) {
+                Button(onClick = onPlay, shapes = ButtonDefaults.shapes(), modifier = Modifier.focusRequester(focus)) {
+                    Text(text = stringResource(R.string.play))
+                }
+                TextButton(onClick = onCancel, shapes = ButtonDefaults.shapes()) {
+                    Text(text = stringResource(R.string.cancel))
+                }
             }
         }
     }

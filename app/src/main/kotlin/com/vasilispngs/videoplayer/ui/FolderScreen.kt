@@ -24,12 +24,15 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.vasilispngs.videoplayer.R
 import com.vasilispngs.videoplayer.data.Entry
 import com.vasilispngs.videoplayer.data.Kind
+import com.vasilispngs.videoplayer.data.Playback
 import com.vasilispngs.videoplayer.data.Thumbnails
+import kotlin.math.ceil
 
 @Composable
 fun FolderScreen(
@@ -45,12 +48,14 @@ fun FolderScreen(
     onFocusContent: (Boolean) -> Unit = {}
 ) {
     val listing by viewModel.listing.collectAsStateWithLifecycle()
+    val progress by viewModel.progress.collectAsStateWithLifecycle()
     FolderContent(
         title = title,
         listing = listing,
         thumbnails = thumbnails,
         onOpen = onOpen,
         onBack = onBack,
+        progress = progress,
         focus = focus,
         snackbarFocus = snackbarFocus,
         snackbarAction = snackbarAction,
@@ -67,6 +72,7 @@ internal fun FolderContent(
     thumbnails: Thumbnails,
     onOpen: (Screen) -> Unit,
     onBack: () -> Unit,
+    progress: Map<Pair<String, Long>, Playback> = emptyMap(),
     focus: FocusRequester = remember { FocusRequester() },
     snackbarFocus: FocusRequester? = null,
     snackbarAction: Boolean = false,
@@ -121,8 +127,10 @@ internal fun FolderContent(
                 verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)
             ) {
                 itemsIndexed(current.entries, key = { _, entry -> entry.uri.toString() }, contentType = { _, entry -> entry.kind }) { index, entry ->
+                    val saved = if (entry.kind == Kind.Video) progress[entry.uri.toString() to entry.size] else null
                     EntryItem(
                         entry = entry,
+                        saved = saved,
                         index = index,
                         count = current.entries.size,
                         thumbnails = thumbnails,
@@ -153,6 +161,7 @@ internal fun FolderContent(
 @Composable
 private fun EntryItem(
     entry: Entry,
+    saved: Playback?,
     index: Int,
     count: Int,
     thumbnails: Thumbnails,
@@ -172,6 +181,18 @@ private fun EntryItem(
             size = thumbnailSize
         )
     }
+    val supporting: (@Composable () -> Unit)? = when {
+        saved != null && saved.positionMs > 0 && saved.durationMs > saved.positionMs -> {
+            {
+                val minutes = ceil((saved.durationMs - saved.positionMs) / MILLIS_PER_MINUTE).toInt()
+                Text(text = pluralStringResource(R.plurals.minutes_left, minutes, minutes))
+            }
+        }
+        saved?.watched == true -> {
+            { Text(text = stringResource(R.string.watched)) }
+        }
+        else -> null
+    }
     val name = @Composable { Text(text = entry.name) }
     if (onClick != null) {
         SegmentedListItem(
@@ -180,6 +201,7 @@ private fun EntryItem(
             modifier = modifier,
             colors = listItemColors(),
             leadingContent = leading,
+            supportingContent = supporting,
             content = name
         )
     } else {
@@ -188,6 +210,7 @@ private fun EntryItem(
             modifier = modifier,
             colors = listItemColors(),
             leadingContent = leading,
+            supportingContent = supporting,
             content = name
         )
     }

@@ -118,7 +118,22 @@ class AccessibilityTest {
                 listOf(
                     Entry("Season 1", "file:///storage/usb/Season%201".toUri(), Kind.Folder, 0),
                     Entry("Movie.mkv", "file:///storage/usb/Movie.mkv".toUri(), Kind.Video, SIZE),
+                    Entry("Watched.mkv", "file:///storage/usb/Watched.mkv".toUri(), Kind.Video, SIZE),
                     Entry("Movie.el.srt", "file:///storage/usb/Movie.el.srt".toUri(), Kind.File, 1)
+                )
+            ),
+            progress = mapOf(
+                ("file:///storage/usb/Movie.mkv" to SIZE) to Playback(
+                    uri = "file:///storage/usb/Movie.mkv",
+                    size = SIZE,
+                    positionMs = POSITION,
+                    durationMs = DURATION
+                ),
+                ("file:///storage/usb/Watched.mkv" to SIZE) to Playback(
+                    uri = "file:///storage/usb/Watched.mkv",
+                    size = SIZE,
+                    durationMs = DURATION,
+                    watched = true
                 )
             )
         )
@@ -152,13 +167,14 @@ class AccessibilityTest {
         )
     }
 
-    private fun showFolder(listing: Listing) = show {
+    private fun showFolder(listing: Listing, progress: Map<Pair<String, Long>, Playback> = emptyMap()) = show {
         FolderContent(
             title = "SanDisk",
             listing = listing,
             thumbnails = thumbnails,
             onOpen = {},
-            onBack = {}
+            onBack = {},
+            progress = progress
         )
     }
 

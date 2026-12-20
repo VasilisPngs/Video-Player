@@ -1,6 +1,7 @@
 package com.vasilispngs.videoplayer.ui
 
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.provider.Settings
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
@@ -15,6 +16,7 @@ import androidx.compose.material3.TopAppBarState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -38,13 +40,18 @@ fun SettingsScreen(
     snackbarHost: @Composable () -> Unit = {}
 ) {
     val context = LocalContext.current
+    val captioning = remember(context) {
+        Intent(Settings.ACTION_CAPTIONING_SETTINGS).takeIf {
+            context.packageManager.resolveActivity(it, PackageManager.ResolveInfoFlags.of(0)) != null
+        }
+    }
 
     SettingsContent(
         themeMode = themeMode,
         listState = listState,
         barState = barState,
         focus = focus,
-        onSubtitles = { val _ = runCatching { context.startActivity(Intent(Settings.ACTION_CAPTIONING_SETTINGS)) } },
+        onSubtitles = captioning?.let { intent -> { context.open(intent) } },
         onThemeMode = viewModel::setThemeMode,
         snackbarHost = snackbarHost
     )
@@ -56,7 +63,7 @@ internal fun SettingsContent(
     listState: LazyListState,
     barState: TopAppBarState,
     focus: FocusRequester,
-    onSubtitles: () -> Unit,
+    onSubtitles: (() -> Unit)?,
     onThemeMode: (ThemeMode) -> Unit,
     snackbarHost: @Composable () -> Unit = {}
 ) {
@@ -76,25 +83,33 @@ internal fun SettingsContent(
             contentPadding = contentPadding,
             verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)
         ) {
-            item(key = "playback", contentType = HEADER) {
-                SectionHeader(text = stringResource(R.string.playback), modifier = Modifier.animateItem(fade, placement, fade))
-            }
-            item(key = "subtitles", contentType = ROW) {
-                ValueItem(
-                    title = R.string.subtitles,
-                    value = stringResource(R.string.subtitle_size_and_style),
-                    index = 0,
-                    count = 1,
-                    onClick = onSubtitles,
-                    modifier = reveal.modifier.animateItem(fade, placement, fade)
-                )
+            if (onSubtitles != null) {
+                item(key = "playback", contentType = HEADER) {
+                    SectionHeader(text = stringResource(R.string.playback), modifier = Modifier.animateItem(fade, placement, fade))
+                }
+                item(key = "subtitles", contentType = ROW) {
+                    ValueItem(
+                        title = R.string.subtitles,
+                        value = stringResource(R.string.subtitle_size_and_style),
+                        index = 0,
+                        count = 1,
+                        onClick = onSubtitles,
+                        modifier = reveal.modifier.animateItem(fade, placement, fade)
+                    )
+                }
             }
 
             item(key = "appearance", contentType = HEADER) {
                 SectionHeader(text = stringResource(R.string.appearance), modifier = Modifier.animateItem(fade, placement, fade))
             }
             item(key = "theme", contentType = ROW) {
-                ValueItem(R.string.theme, stringResource(themeMode.labelRes), 0, 1, modifier = Modifier.animateItem(fade, placement, fade)) {
+                ValueItem(
+                    title = R.string.theme,
+                    value = stringResource(themeMode.labelRes),
+                    index = 0,
+                    count = 1,
+                    modifier = (if (onSubtitles == null) reveal.modifier else Modifier).animateItem(fade, placement, fade)
+                ) {
                     themeDialog = true
                 }
             }

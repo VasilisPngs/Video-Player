@@ -77,6 +77,41 @@ class ExternalSubtitlesTest {
         assertEquals(null, subtitles.single().language)
     }
 
+    @Test
+    fun `matches subtitles separated by underscores, hyphens, spaces, and inside Subs subfolders`() = runTest {
+        write("Movie.mkv", "")
+        write("Movie_el.srt", ENGLISH_TEXT)
+        write("Movie-en.srt", ENGLISH_TEXT)
+        write("Movie Greek.srt", ENGLISH_TEXT)
+        val subs = folder.newFolder("Subs")
+        subs.resolve("2_Greek.srt").writeText(ENGLISH_TEXT)
+        val siblings = library.list(Uri.fromFile(folder.root))
+
+        val subtitles = library.externalSubtitles("Movie.mkv", siblings).associateBy { it.id }
+
+        assertEquals(setOf("Movie_el.srt", "Movie-en.srt", "Movie Greek.srt", "Subs/2_Greek.srt"), subtitles.keys)
+        assertEquals("el", subtitles.getValue("Movie_el.srt").language)
+        assertEquals("en", subtitles.getValue("Movie-en.srt").language)
+        assertEquals("el", subtitles.getValue("Movie Greek.srt").language)
+        assertEquals("el", subtitles.getValue("Subs/2_Greek.srt").language)
+    }
+
+    @Test
+    fun `matches per-episode subtitle subfolder inside Subs when folder has multiple videos`() = runTest {
+        write("S01E01.mkv", "")
+        write("S01E02.mkv", "")
+        val subs = folder.newFolder("Subs")
+        subs.resolve("S01E01").apply { mkdir() }.resolve("Greek.srt").writeText(GREEK_TEXT)
+        subs.resolve("S01E02").apply { mkdir() }.resolve("English.srt").writeText(ENGLISH_TEXT)
+        val siblings = library.list(Uri.fromFile(folder.root))
+
+        val first = library.externalSubtitles("S01E01.mkv", siblings).map { it.id }
+        val second = library.externalSubtitles("S01E02.mkv", siblings).map { it.id }
+
+        assertEquals(listOf("Subs/S01E01/Greek.srt"), first)
+        assertEquals(listOf("Subs/S01E02/English.srt"), second)
+    }
+
     private fun write(name: String, text: String, charset: Charset = Charsets.UTF_8) {
         folder.newFile(name).writeBytes(text.toByteArray(charset))
     }

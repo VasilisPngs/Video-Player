@@ -38,6 +38,7 @@ import kotlin.jvm.optionals.getOrNull
 
 private const val SEEK_INCREMENT_MS = 10_000L
 private const val REWIND_WINDOW_US = 300_000_000L
+private const val MAX_REWIND_CACHE_BYTES = 16L * 1024 * 1024
 
 class SubtitleDelay {
     @Volatile
@@ -275,6 +276,7 @@ private class RewindableSampleStream(
 
     private val scratch = DecoderInputBuffer(DecoderInputBuffer.BUFFER_REPLACEMENT_MODE_NORMAL)
     private val samples = ArrayDeque<Sample>()
+    private var cachedBytes = 0L
     private var currentFormat: Format? = initialFormat
     private var emittedFormat: Format? = initialFormat
     private var ended = false
@@ -287,13 +289,14 @@ private class RewindableSampleStream(
 
     fun clear() {
         samples.clear()
+        cachedBytes = 0L
         position = 0
         ended = false
     }
 
     fun discardBefore(minTimeUs: Long) {
-        while (position > 0 && samples.isNotEmpty() && samples.first().timeUs < minTimeUs) {
-            samples.removeFirst()
+        while (position > 0 && samples.isNotEmpty() && (samples.first().timeUs < minTimeUs || cachedBytes > MAX_REWIND_CACHE_BYTES)) {
+            cachedBytes -= samples.removeFirst().data.size
             position--
         }
     }
@@ -334,6 +337,11 @@ private class RewindableSampleStream(
                     val bytes = scratch.data?.let { ByteArray(it.remaining()).also(it::get) } ?: ByteArray(0)
                     val flags = if (scratch.isKeyFrame) C.BUFFER_FLAG_KEY_FRAME else 0
                     samples.addLast(Sample(currentFormat, scratch.timeUs, flags, bytes))
+                    cachedBytes += bytes.size
+                    while (position > 0 && samples.isNotEmpty() && cachedBytes > MAX_REWIND_CACHE_BYTES) {
+                        cachedBytes -= samples.removeFirst().data.size
+                        position--
+                    }
                     readCached(formatHolder, buffer, readFlags)
                 }
             }

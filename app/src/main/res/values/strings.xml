@@ -11,6 +11,7 @@
         <item quantity="one">%1$d minute left</item>
         <item quantity="other">%1$d minutes left</item>
     </plurals>
+    <string name="watched">Watched</string>
     <string name="sources">Sources</string>
     <string name="usb_empty">Connect a USB drive</string>
     <string name="all_files_access">All files access</string>
