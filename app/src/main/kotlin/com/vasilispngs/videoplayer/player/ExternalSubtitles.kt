@@ -28,8 +28,12 @@ private class SubtitleCandidate(val entry: Entry, val id: String, val label: Str
 
 suspend fun Library.externalSubtitles(video: String, siblings: List<Entry>): List<SubtitleConfiguration> {
     val base = video.substringBeforeLast('.')
+    val longer = siblings
+        .filter { it.kind == Kind.Video }
+        .map { it.name.substringBeforeLast('.') }
+        .filter { it.length > base.length }
     val candidates = buildList {
-        siblings.subtitlesOf(video).forEach { entry ->
+        siblings.subtitlesOf(base, longer).forEach { entry ->
             add(SubtitleCandidate(entry, entry.name, entry.name))
         }
         val singleVideo = siblings.count { it.kind == Kind.Video } <= 1
@@ -42,7 +46,7 @@ suspend fun Library.externalSubtitles(video: String, siblings: List<Entry>): Lis
             val direct = if (singleVideo) {
                 children.filter { it.kind == Kind.File && it.extension in SUBTITLE_TYPES }
             } else {
-                children.subtitlesOf(video)
+                children.subtitlesOf(base, longer)
             }
             direct.forEach { entry ->
                 val relative = "${dir.name}/${entry.name}"
@@ -84,13 +88,9 @@ suspend fun Library.externalSubtitles(video: String, siblings: List<Entry>): Lis
     }
 }
 
-private fun List<Entry>.subtitlesOf(video: String): List<Entry> {
-    val base = video.substringBeforeLast('.')
-    val longer = filter { it.kind == Kind.Video }.map { it.name.substringBeforeLast('.') }.filter { it.length > base.length }
-    return filter { entry ->
-        val stem = entry.name.substringBeforeLast('.')
-        entry.kind == Kind.File && entry.extension in SUBTITLE_TYPES && stem.belongsTo(base) && longer.none(stem::belongsTo)
-    }
+private fun List<Entry>.subtitlesOf(base: String, longer: List<String>): List<Entry> = filter { entry ->
+    val stem = entry.name.substringBeforeLast('.')
+    entry.kind == Kind.File && entry.extension in SUBTITLE_TYPES && stem.belongsTo(base) && longer.none(stem::belongsTo)
 }
 
 private val Entry.extension: String

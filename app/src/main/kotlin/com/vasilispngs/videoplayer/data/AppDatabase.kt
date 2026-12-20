@@ -77,6 +77,7 @@ abstract class AppDatabase : RoomDatabase() {
     companion object {
         fun create(context: Context): AppDatabase = Room.databaseBuilder<AppDatabase>(context, DATABASE_NAME)
             .setDriver(AndroidSQLiteDriver())
+            .allowDataLossOnRecovery(true)
             .build()
     }
 }

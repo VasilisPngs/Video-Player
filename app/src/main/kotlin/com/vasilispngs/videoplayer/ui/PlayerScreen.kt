@@ -136,7 +136,7 @@ private const val CHECKPOINT_INTERVAL_MS = 15_000L
 private const val SEEK_STREAK_WINDOW_MS = 1_000L
 private const val BASE_SEEK_STEP_MS = 10_000L
 
-internal fun seekStepMs(streak: Int): Long = when {
+private fun seekStepMs(streak: Int): Long = when {
     streak <= 3 -> BASE_SEEK_STEP_MS
     streak <= 7 -> 30_000L
     streak <= 12 -> 60_000L
@@ -181,10 +181,10 @@ fun PlayerScreen(viewModel: PlayerViewModel, onExit: () -> Unit, onNext: (Uri) -
                 window?.matchFrameRate(displayManager, measured) { notice ->
                     if (notice != null) {
                         resumeAfterSwitch = exo.playWhenReady
-                        exo.playWhenReady = false
+                        if (!exo.isReleased) exo.playWhenReady = false
                     } else if (resumeAfterSwitch) {
                         resumeAfterSwitch = false
-                        exo.playWhenReady = true
+                        if (!exo.isReleased) exo.playWhenReady = true
                     }
                     frameRateNotice = notice
                 }
@@ -199,6 +199,7 @@ fun PlayerScreen(viewModel: PlayerViewModel, onExit: () -> Unit, onNext: (Uri) -
         onStopOrDispose {
             start.cancel()
             checkpoint.cancel()
+            frameRateNotice = null
             viewModel.stop(exo)
             viewModel.delay.onChanged = null
             session.release()
@@ -745,7 +746,10 @@ private fun NextVideo(name: String, onPlay: () -> Unit, onCancel: () -> Unit, mo
                 style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = TABULAR_FIGURES),
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
-            Row(horizontalArrangement = Arrangement.spacedBy(SmallSpacing)) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(SmallSpacing),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
                 Button(onClick = onPlay, shapes = ButtonDefaults.shapes(), modifier = Modifier.focusRequester(focus)) {
                     Text(text = stringResource(R.string.play))
                 }
@@ -773,6 +777,8 @@ private fun FrameRateNotice(onPlay: () -> Unit, modifier: Modifier = Modifier) {
 
 @Composable
 private fun PlaybackError(code: ErrorCode, insets: WindowInsets, onBack: () -> Unit) {
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { focus.requestFocus() }
     Box(modifier = Modifier.fillMaxSize()) {
         EmptyState(
             symbol = R.drawable.ic_warning,
@@ -786,6 +792,7 @@ private fun PlaybackError(code: ErrorCode, insets: WindowInsets, onBack: () -> U
             modifier = Modifier
                 .align(Alignment.TopStart)
                 .windowInsetsPadding(insets.only(WindowInsetsSides.Top + WindowInsetsSides.Start))
+                .focusRequester(focus)
         )
     }
 }

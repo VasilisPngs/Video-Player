@@ -173,6 +173,9 @@ class DisplayModesTest {
         assertEquals(listOf("show 0", "switch 0", "hide 500"), events)
     }
 
+    private fun refreshRateFor(current: Float, available: List<Float>, frameRate: Float): Float? =
+        refreshRateSwitchFor(current, available, floatArrayOf(), frameRate, DisplayManager.MATCH_CONTENT_FRAMERATE_ALWAYS)?.rate
+
     private companion object {
         val TELEVISION = listOf(60f, 59.94f, 50f, 30f, 29.97f, 25f, 24f, 23.976f)
     }

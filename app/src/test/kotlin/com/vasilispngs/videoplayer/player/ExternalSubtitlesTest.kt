@@ -55,13 +55,14 @@ class ExternalSubtitlesTest {
         write("Blade.Runner.el.srt", GREEK_TEXT)
         write("Blade.Runner.Final.Cut.el.srt", GREEK_TEXT)
         write("Blade.Runner.Final.Cut.srt", ENGLISH_TEXT)
+        folder.newFolder("Subs").resolve("Blade.Runner.Final.Cut.en.srt").writeText(ENGLISH_TEXT)
         val siblings = library.list(Uri.fromFile(folder.root))
 
         val first = library.externalSubtitles("Blade.Runner.mkv", siblings).map { it.id }.toSet()
         val second = library.externalSubtitles("Blade.Runner.Final.Cut.mkv", siblings).map { it.id }.toSet()
 
         assertEquals(setOf("Blade.Runner.el.srt"), first)
-        assertEquals(setOf("Blade.Runner.Final.Cut.el.srt", "Blade.Runner.Final.Cut.srt"), second)
+        assertEquals(setOf("Blade.Runner.Final.Cut.el.srt", "Blade.Runner.Final.Cut.srt", "Subs/Blade.Runner.Final.Cut.en.srt"), second)
     }
 
     @Test

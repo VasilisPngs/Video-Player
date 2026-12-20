@@ -58,16 +58,6 @@ internal fun refreshRateSwitchFor(
     return null
 }
 
-internal fun refreshRateFor(current: Float, available: List<Float>, frameRate: Float): Float? {
-    if (frameRate <= 0f) return null
-    for (limit in floatArrayOf(EXACT_MISMATCH, NEAR_MISMATCH)) {
-        val matching = available.filter { mismatch(it, frameRate) < limit }
-        if (current in matching) return null
-        matching.minOrNull()?.let { return it }
-    }
-    return null
-}
-
 internal fun estimateFrameRate(deltasUs: List<Long>): Float? {
     val valid = deltasUs.filter { it in MIN_FRAME_DELTA_US..MAX_FRAME_DELTA_US }
     if (valid.isEmpty()) return null
