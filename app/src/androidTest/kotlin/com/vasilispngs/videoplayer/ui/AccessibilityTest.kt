@@ -2,10 +2,12 @@ package com.vasilispngs.videoplayer.ui
 
 import androidx.activity.ComponentActivity
 import androidx.annotation.StringRes
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.rememberTopAppBarState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -155,6 +157,32 @@ class AccessibilityTest {
     @Test
     fun failedFolder() {
         showFolder(Listing.Failed(ErrorCode.Named("STATUS_ACCESS_DENIED")))
+        checkLightAndDark()
+    }
+
+    @Test
+    fun playbackError() {
+        show {
+            Surface {
+                PlaybackError(
+                    code = ErrorCode.Named("ERROR_CODE_IO_FILE_NOT_FOUND"),
+                    insets = WindowInsets(0),
+                    onRetry = {},
+                    onBack = {}
+                )
+            }
+        }
+        compose.onNodeWithText(string(R.string.try_again)).assertIsDisplayed()
+        checkLightAndDark()
+    }
+
+    @Test
+    fun subtitleSync() {
+        show {
+            Surface {
+                SubtitleSync(delayMs = 500L, onShift = {}, onReset = {}, onClose = {})
+            }
+        }
         checkLightAndDark()
     }
 

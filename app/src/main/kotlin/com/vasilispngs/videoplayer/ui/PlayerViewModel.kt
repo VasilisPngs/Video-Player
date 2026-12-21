@@ -49,7 +49,7 @@ class PlayerViewModel(
 ) : ViewModel() {
     private val delayMs = MutableStateFlow(0L)
     private val failed = MutableStateFlow<ErrorCode?>(null)
-    private val source = viewModelScope.async { load() }
+    private var source = viewModelScope.async { load() }
     private var memory: Playback? = null
     private var prepared = false
     private var autoplay = true
@@ -62,6 +62,12 @@ class PlayerViewModel(
 
     var next: Uri? = null
         private set
+
+    fun prepareRetry() {
+        failed.value = null
+        autoplay = true
+        if (memory == null) source = viewModelScope.async { load() }
+    }
 
     suspend fun start(player: Player, matchFrameRate: suspend (Float) -> Unit): StartResult {
         val item = try {
@@ -137,6 +143,7 @@ class PlayerViewModel(
     }
 
     private fun snapshot(player: Player): Playback? {
+        if (player.playbackState == Player.STATE_IDLE) return null
         val saved = memory ?: return null
         val duration = player.duration.takeIf { it != C.TIME_UNSET } ?: saved.durationMs
         val position = player.currentPosition
@@ -153,6 +160,11 @@ class PlayerViewModel(
     fun shiftSubtitles(later: Boolean) {
         delayMs.value += if (later) SUBTITLE_DELAY_STEP_MS else -SUBTITLE_DELAY_STEP_MS
         delay.us = delayMs.value * 1000
+    }
+
+    fun resetSubtitles() {
+        delayMs.value = 0L
+        delay.us = 0L
     }
 
     private suspend fun load(): MediaItem {

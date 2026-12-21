@@ -47,6 +47,7 @@
     <string name="subtitle_sync_value">%1$+.1f s</string>
     <string name="subtitle_sync_earlier">Earlier</string>
     <string name="subtitle_sync_later">Later</string>
+    <string name="subtitle_sync_reset">Reset</string>
     <string name="next_video">Up next</string>
     <plurals name="next_video_in">
         <item quantity="one">Starts in %1$d second</item>

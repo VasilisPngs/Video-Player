@@ -159,7 +159,9 @@ fun PlayerScreen(viewModel: PlayerViewModel, onExit: () -> Unit, onNext: (Uri) -
     var player by remember { mutableStateOf<Player?>(null) }
     var frameRateNotice by remember { mutableStateOf<CompletableDeferred<Unit>?>(null) }
     var pausedOnResume by remember { mutableStateOf(false) }
+    var attempt by remember(viewModel) { mutableIntStateOf(0) }
     val failure by viewModel.failure.collectAsStateWithLifecycle()
+    val onRetry = { attempt++ }
 
     DisposableEffect(window) {
         val controller = window?.let { WindowCompat.getInsetsController(it, it.decorView) }
@@ -170,7 +172,8 @@ fun PlayerScreen(viewModel: PlayerViewModel, onExit: () -> Unit, onNext: (Uri) -
         }
     }
 
-    LifecycleStartEffect(viewModel) {
+    LifecycleStartEffect(viewModel, attempt) {
+        if (attempt > 0) viewModel.prepareRetry()
         val exo = buildPlayer(context, viewModel.delay)
         val session = MediaSession.Builder(context, exo).setId(viewModel.uri.toString()).build()
         pausedOnResume = false
@@ -224,11 +227,12 @@ fun PlayerScreen(viewModel: PlayerViewModel, onExit: () -> Unit, onNext: (Uri) -
                     failure = failure,
                     frameRateNotice = frameRateNotice,
                     pausedOnResume = pausedOnResume,
+                    onRetry = onRetry,
                     onExit = onExit,
                     onNext = onNext
                 )
             } ?: failure?.let {
-                PlaybackError(code = it, insets = insets, onBack = onExit)
+                PlaybackError(code = it, insets = insets, onRetry = onRetry, onBack = onExit)
             }
         }
     }
@@ -250,6 +254,7 @@ private fun PlayerContent(
     failure: ErrorCode?,
     frameRateNotice: CompletableDeferred<Unit>?,
     pausedOnResume: Boolean,
+    onRetry: () -> Unit,
     onExit: () -> Unit,
     onNext: (Uri) -> Unit
 ) {
@@ -261,6 +266,7 @@ private fun PlayerContent(
     val playbackError = failure ?: error?.let { ErrorCode.Named(it.errorCodeName) }
     val exit by rememberUpdatedState(onExit)
     val insets = overlayInsets()
+    val television = isTelevision()
     val inputModeManager = LocalInputModeManager.current
     var controls by remember { mutableStateOf(false) }
     var focusControls by remember { mutableStateOf(false) }
@@ -288,10 +294,24 @@ private fun PlayerContent(
         seekFeedback = null
     }
 
+    val hasError by rememberUpdatedState(playbackError != null)
+    val switching = frameRateNotice != null
+    val isSwitching by rememberUpdatedState(switching)
+    val isSyncing by rememberUpdatedState(syncing)
+    val hasNext by rememberUpdatedState(next != null)
+    val controlsVisible by rememberUpdatedState(controls)
+
     DisposableEffect(player) {
         val listener = object : Player.Listener {
             override fun onTracksChanged(currentTracks: Tracks) {
                 tracks = currentTracks
+            }
+
+            override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+                if (!playWhenReady && reason == Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST && !isSwitching && !hasError && !hasNext && !isSyncing) {
+                    controls = true
+                    interactions++
+                }
             }
 
             override fun onPlaybackStateChanged(playbackState: Int) {
@@ -307,8 +327,6 @@ private fun PlayerContent(
         onDispose { player.removeListener(listener) }
     }
 
-    val hasError by rememberUpdatedState(playbackError != null)
-    val switching = frameRateNotice != null
     LaunchedEffect(switching) { if (!switching) root.requestFocus() }
 
     LaunchedEffect(pausedOnResume) {
@@ -352,15 +370,35 @@ private fun PlayerContent(
         modifier = Modifier
             .fillMaxSize()
             .then(if (playing) Modifier.keepScreenOn() else Modifier)
-            .pointerInput(Unit) {
-                detectTapGestures {
-                    if (controls || syncing) {
-                        hide()
-                    } else if (!hasError && next == null) {
-                        controls = true
-                        interactions++
+            .pointerInput(player, television) {
+                detectTapGestures(
+                    onTap = {
+                        if (controlsVisible || isSyncing) {
+                            hide()
+                        } else if (!hasError && !hasNext) {
+                            controls = true
+                            interactions++
+                        }
+                    },
+                    onDoubleTap = if (television) {
+                        null
+                    } else {
+                        { offset ->
+                            if (!hasError && !hasNext && !isSyncing && !isSwitching) {
+                                val forward = offset.x >= size.width / 2f
+                                if (forward && seekForward.isEnabled) {
+                                    seekForward.onClick()
+                                    seekFeedback = BASE_SEEK_STEP_MS to ++seekEvent
+                                    if (controlsVisible) interactions++
+                                } else if (!forward && seekBack.isEnabled) {
+                                    seekBack.onClick()
+                                    seekFeedback = -BASE_SEEK_STEP_MS to ++seekEvent
+                                    if (controlsVisible) interactions++
+                                }
+                            }
+                        }
                     }
-                }
+                )
             }
             .onFocusChanged { rootFocused = it.isFocused }
             .focusRequester(root)
@@ -374,7 +412,7 @@ private fun PlayerContent(
                         Util.handlePlayPauseButtonAction(player)
                         controls = !player.playWhenReady
                     }
-                    Key.DirectionLeft, Key.DirectionRight -> {
+                    Key.DirectionLeft, Key.DirectionRight, Key.MediaRewind, Key.MediaFastForward -> {
                         val now = SystemClock.elapsedRealtime()
                         seekStreak = if (event.key == lastSeekKey && now - lastSeekAt <= SEEK_STREAK_WINDOW_MS) {
                             seekStreak + 1
@@ -384,7 +422,7 @@ private fun PlayerContent(
                         lastSeekKey = event.key
                         lastSeekAt = now
                         val step = seekStepMs(seekStreak)
-                        val forward = event.key == Key.DirectionRight
+                        val forward = event.key == Key.DirectionRight || event.key == Key.MediaFastForward
                         val delta = if (forward) step else -step
                         if (step == BASE_SEEK_STEP_MS) {
                             if (forward) {
@@ -476,6 +514,7 @@ private fun PlayerContent(
             SubtitleSync(
                 delayMs = subtitleDelay,
                 onShift = viewModel::shiftSubtitles,
+                onReset = viewModel::resetSubtitles,
                 onClose = hide
             )
         }
@@ -521,7 +560,7 @@ private fun PlayerContent(
             exit = fadeOut(fade)
         ) {
             playbackError?.let {
-                PlaybackError(code = it, insets = insets, onBack = onExit)
+                PlaybackError(code = it, insets = insets, onRetry = onRetry, onBack = onExit)
             }
         }
     }
@@ -748,9 +787,10 @@ private fun ControlButton(
 
 @kotlin.OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun SubtitleSync(
+internal fun SubtitleSync(
     delayMs: Long,
     onShift: (later: Boolean) -> Unit,
+    onReset: () -> Unit,
     onClose: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -778,6 +818,16 @@ private fun SubtitleSync(
             label = R.string.subtitle_sync_later,
             onClick = { onShift(true) },
             modifier = Modifier.focusRequester(focus),
+            tooltipPosition = TooltipAnchorPosition.Below
+        )
+        ControlButton(
+            icon = R.drawable.ic_restart_alt,
+            label = R.string.subtitle_sync_reset,
+            onClick = {
+                focus.requestFocus()
+                onReset()
+            },
+            enabled = delayMs != 0L,
             tooltipPosition = TooltipAnchorPosition.Below
         )
         ControlButton(
@@ -863,7 +913,7 @@ private fun SeekStepBadge(deltaMs: Long, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun PlaybackError(code: ErrorCode, insets: WindowInsets, onBack: () -> Unit) {
+internal fun PlaybackError(code: ErrorCode, insets: WindowInsets, onRetry: () -> Unit, onBack: () -> Unit) {
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { focus.requestFocus() }
     Box(modifier = Modifier.fillMaxSize()) {
@@ -872,13 +922,26 @@ private fun PlaybackError(code: ErrorCode, insets: WindowInsets, onBack: () -> U
                 .fillMaxSize()
                 .padding(insets.asPaddingValues())
         ) {
-            EmptyState(
-                symbol = R.drawable.ic_warning,
-                title = stringResource(R.string.playback_failed).withCode(code),
+            Column(
                 modifier = Modifier
+                    .fillMaxWidth()
                     .verticalScroll(rememberScrollState())
-                    .heightIn(min = maxHeight)
-            )
+                    .heightIn(min = maxHeight),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center
+            ) {
+                EmptyState(
+                    symbol = R.drawable.ic_warning,
+                    title = stringResource(R.string.playback_failed).withCode(code)
+                )
+                Button(
+                    onClick = onRetry,
+                    shapes = ButtonDefaults.shapes(),
+                    modifier = Modifier.focusRequester(focus)
+                ) {
+                    Text(text = stringResource(R.string.try_again))
+                }
+            }
         }
         BarAction(
             icon = R.drawable.ic_arrow_back,
@@ -887,7 +950,6 @@ private fun PlaybackError(code: ErrorCode, insets: WindowInsets, onBack: () -> U
             modifier = Modifier
                 .align(Alignment.TopStart)
                 .windowInsetsPadding(insets.only(WindowInsetsSides.Top + WindowInsetsSides.Start))
-                .focusRequester(focus)
         )
     }
 }
