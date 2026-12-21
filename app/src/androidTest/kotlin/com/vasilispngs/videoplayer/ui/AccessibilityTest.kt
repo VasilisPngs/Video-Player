@@ -89,7 +89,7 @@ class AccessibilityTest {
             LaunchedEffect(Unit) {
                 snackbarHostState.showSnackbar(
                     message = string(R.string.self_update_available),
-                    actionLabel = string(R.string.self_update_install),
+                    actionLabel = string(R.string.self_update_action),
                     duration = SnackbarDuration.Indefinite
                 )
             }
@@ -107,7 +107,7 @@ class AccessibilityTest {
                 snackbarHost = { SnackbarHost(hostState = snackbarHostState) }
             )
         }
-        compose.onNodeWithText(string(R.string.self_update_install)).assertIsDisplayed()
+        compose.onNodeWithText(string(R.string.self_update_action)).assertIsDisplayed()
         checkLightAndDark()
     }
 
