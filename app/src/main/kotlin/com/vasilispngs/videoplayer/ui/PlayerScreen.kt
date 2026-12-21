@@ -161,7 +161,7 @@ fun PlayerScreen(viewModel: PlayerViewModel, onExit: () -> Unit, onNext: (Uri) -
     var pausedOnResume by remember { mutableStateOf(false) }
     var attempt by remember(viewModel) { mutableIntStateOf(0) }
     val failure by viewModel.failure.collectAsStateWithLifecycle()
-    val onRetry = { attempt++ }
+    val onRetry: () -> Unit = { attempt++ }
 
     DisposableEffect(window) {
         val controller = window?.let { WindowCompat.getInsetsController(it, it.decorView) }
