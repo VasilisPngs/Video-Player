@@ -157,6 +157,7 @@ class AccessibilityTest {
     @Test
     fun failedFolder() {
         showFolder(Listing.Failed(ErrorCode.Named("STATUS_ACCESS_DENIED")))
+        compose.onNodeWithText(string(R.string.try_again)).assertIsDisplayed()
         checkLightAndDark()
     }
 

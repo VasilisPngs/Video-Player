@@ -45,6 +45,22 @@ class LibraryTest {
     }
 
     @Test
+    fun `does not mark videos missing when the drive disappears mid-scan`() = runTest {
+        val drive = folder.newFolder("ejected-usb")
+        val videoFile = File(drive, "Movie.mkv").apply { writeBytes(byteArrayOf(1)) }
+        val mounted = Volume("USB", Uri.fromFile(drive))
+        val playback = Playback(Uri.fromFile(videoFile).toString(), 1)
+
+        val (existing, missing) = listOf(playback).partitionMountedExisting(listOf(mounted)) {
+            drive.deleteRecursively()
+            false
+        }
+
+        assertEquals(emptyList<Playback>(), existing)
+        assertEquals(emptyList<Playback>(), missing)
+    }
+
+    @Test
     fun `sorts episode numbers as numbers`() {
         assertEquals(
             listOf("s01e01.mkv", "S01E02.mkv", "S01E10.mkv"),

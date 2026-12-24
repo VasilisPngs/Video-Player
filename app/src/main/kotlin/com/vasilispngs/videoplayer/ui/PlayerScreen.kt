@@ -922,18 +922,13 @@ internal fun PlaybackError(code: ErrorCode, insets: WindowInsets, onRetry: () ->
                 .fillMaxSize()
                 .padding(insets.asPaddingValues())
         ) {
-            Column(
+            EmptyState(
+                symbol = R.drawable.ic_warning,
+                title = stringResource(R.string.playback_failed).withCode(code),
                 modifier = Modifier
-                    .fillMaxWidth()
                     .verticalScroll(rememberScrollState())
-                    .heightIn(min = maxHeight),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center
+                    .heightIn(min = maxHeight)
             ) {
-                EmptyState(
-                    symbol = R.drawable.ic_warning,
-                    title = stringResource(R.string.playback_failed).withCode(code)
-                )
                 Button(
                     onClick = onRetry,
                     shapes = ButtonDefaults.shapes(),

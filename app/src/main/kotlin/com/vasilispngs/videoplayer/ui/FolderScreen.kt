@@ -12,6 +12,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.LoadingIndicator
@@ -60,6 +62,7 @@ fun FolderScreen(
         thumbnails = thumbnails,
         onOpen = onOpen,
         onBack = onBack,
+        onRetry = viewModel::retry,
         progress = progress,
         focus = focus,
         snackbarFocus = snackbarFocus,
@@ -77,6 +80,7 @@ internal fun FolderContent(
     thumbnails: Thumbnails,
     onOpen: (Screen) -> Unit,
     onBack: () -> Unit,
+    onRetry: () -> Unit = {},
     progress: Map<Pair<String, Long>, Playback> = emptyMap(),
     focus: FocusRequester = remember { FocusRequester() },
     snackbarFocus: FocusRequester? = null,
@@ -85,7 +89,7 @@ internal fun FolderContent(
     onFocusContent: (Boolean) -> Unit = {}
 ) {
     val entries = (listing as? Listing.Loaded)?.entries
-    val hasContent = entries?.any { it.kind != Kind.File } == true
+    val hasContent = entries?.any { it.kind != Kind.File } == true || listing is Listing.Failed
     SideEffect { onFocusContent(hasContent) }
     rememberInitialFocus(hasContent, focus)
     val listState = rememberLazyListState()
@@ -124,7 +128,11 @@ internal fun FolderContent(
                             modifier = Modifier
                                 .heightIn(min = emptyMinHeight)
                                 .animateItem(fade, placement, fade)
-                        )
+                        ) {
+                            Button(onClick = onRetry, shapes = ButtonDefaults.shapes()) {
+                                Text(text = stringResource(R.string.try_again))
+                            }
+                        }
                     }
                     is Listing.Loaded if current.entries.isEmpty() -> item(key = EMPTY, contentType = EMPTY) {
                         EmptyState(

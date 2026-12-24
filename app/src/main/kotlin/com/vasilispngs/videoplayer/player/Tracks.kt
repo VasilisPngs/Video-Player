@@ -18,7 +18,7 @@ internal fun Player.selectAudio(group: Tracks.Group) {
 internal fun Player.selectText(group: Tracks.Group?) {
     trackSelectionParameters = trackSelectionParameters.buildUpon().apply {
         setTrackTypeDisabled(C.TRACK_TYPE_TEXT, group == null)
-        group?.let { setOverrideForType(it.override()) }
+        if (group == null) clearOverridesOfType(C.TRACK_TYPE_TEXT) else setOverrideForType(group.override())
     }.build()
 }
 

@@ -70,6 +70,10 @@ class PlayerViewModel(
     }
 
     suspend fun start(player: Player, matchFrameRate: suspend (Float) -> Unit): StartResult {
+        if (memory == null && failed.value != null) {
+            failed.value = null
+            source = viewModelScope.async { load() }
+        }
         val item = try {
             source.await()
         } catch (exception: CancellationException) {

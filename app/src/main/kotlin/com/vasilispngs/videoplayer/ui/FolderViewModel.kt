@@ -13,6 +13,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 
 sealed interface Listing {
@@ -27,13 +28,19 @@ class FolderViewModel(
     val progress: StateFlow<Map<Pair<String, Long>, Playback>>
 ) : ViewModel() {
     private val state = MutableStateFlow<Listing>(Listing.Loading)
+    private val reloads = MutableStateFlow(0)
 
     val listing: StateFlow<Listing> = state.asStateFlow()
 
     init {
         viewModelScope.launch {
-            library.volumes.collectLatest { load() }
+            combine(library.volumes, reloads) { _, _ -> }.collectLatest { load() }
         }
+    }
+
+    fun retry() {
+        state.value = Listing.Loading
+        reloads.value++
     }
 
     private suspend fun load() {

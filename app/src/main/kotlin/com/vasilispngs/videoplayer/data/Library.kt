@@ -28,17 +28,25 @@ data class Volume(val name: String, val uri: Uri)
 internal fun List<Playback>.onMounted(volumes: List<Volume>): List<Playback> =
     filter { playback -> volumes.any { playback.uri.startsWith("${it.uri}/") } }
 
-internal suspend fun List<Playback>.partitionMountedExisting(volumes: List<Volume>): Pair<List<Playback>, List<Playback>> =
+internal suspend fun List<Playback>.partitionMountedExisting(
+    volumes: List<Volume>,
+    fileExists: (File) -> Boolean = File::isFile
+): Pair<List<Playback>, List<Playback>> =
     withContext(Dispatchers.IO) {
         val mounted = onMounted(volumes)
-        val readablePrefixes = volumes.filter { runCatching { it.uri.toFile().listFiles() != null }.getOrDefault(false) }
-            .map { "${it.uri}/" }
+        val readable = volumes.mapNotNull { volume ->
+            val dir = runCatching { volume.uri.toFile() }.getOrNull() ?: return@mapNotNull null
+            if (runCatching { dir.listFiles() != null }.getOrDefault(false)) "${volume.uri}/" to dir else null
+        }
         val existing = mutableListOf<Playback>()
         val missing = mutableListOf<Playback>()
         mounted.forEach { row ->
-            val volumeReadable = readablePrefixes.any { row.uri.startsWith(it) }
-            val fileExists = !volumeReadable || runCatching { row.uri.toUri().toFile().isFile }.getOrDefault(false)
-            if (fileExists) existing += row else missing += row
+            val volumeDir = readable.firstOrNull { row.uri.startsWith(it.first) }?.second
+            if (volumeDir == null || runCatching { fileExists(row.uri.toUri().toFile()) }.getOrDefault(false)) {
+                existing += row
+            } else if (runCatching { volumeDir.listFiles() != null }.getOrDefault(false)) {
+                missing += row
+            }
         }
         existing to missing
     }

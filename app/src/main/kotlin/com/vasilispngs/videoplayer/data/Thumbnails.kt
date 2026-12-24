@@ -92,7 +92,16 @@ class Thumbnails internal constructor(
     }
 
     private fun trimDiskCache() {
-        val files = folder.listFiles()?.filter { it.isFile && !it.name.endsWith(PARTIAL_SUFFIX) } ?: return
+        val entries = folder.listFiles() ?: return
+        val files = mutableListOf<File>()
+        for (file in entries) {
+            if (!file.isFile) continue
+            if (file.name.endsWith(PARTIAL_SUFFIX)) {
+                file.delete()
+            } else {
+                files += file
+            }
+        }
         var total = files.sumOf(File::length)
         if (total <= maxDiskBytes) return
         for (file in files.sortedBy(File::lastModified)) {

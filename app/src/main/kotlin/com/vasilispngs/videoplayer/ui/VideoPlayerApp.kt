@@ -615,7 +615,12 @@ internal fun BarAction(
 }
 
 @Composable
-internal fun EmptyState(@DrawableRes symbol: Int, title: String, modifier: Modifier = Modifier) {
+internal fun EmptyState(
+    @DrawableRes symbol: Int,
+    title: String,
+    modifier: Modifier = Modifier,
+    action: (@Composable () -> Unit)? = null
+) {
     Column(
         modifier = modifier
             .fillMaxWidth()
@@ -635,6 +640,7 @@ internal fun EmptyState(@DrawableRes symbol: Int, title: String, modifier: Modif
             color = MaterialTheme.colorScheme.onSurface,
             textAlign = TextAlign.Center
         )
+        if (action != null) Box(modifier = Modifier.padding(top = SmallSpacing)) { action() }
     }
 }
 
