@@ -49,7 +49,6 @@ class PlayerViewModel(
 ) : ViewModel() {
     private val delayMs = MutableStateFlow(0L)
     private val failed = MutableStateFlow<ErrorCode?>(null)
-    private var source = viewModelScope.async { load() }
     private var memory: Playback? = null
     private var prepared = false
     private var autoplay = true
@@ -62,6 +61,8 @@ class PlayerViewModel(
 
     var next: Uri? = null
         private set
+
+    private var source = viewModelScope.async { load() }
 
     fun prepareRetry() {
         failed.value = null

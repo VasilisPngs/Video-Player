@@ -1,8 +1,14 @@
 package com.vasilispngs.videoplayer.ui
 
+import android.graphics.Bitmap
+import android.os.SystemClock
 import androidx.activity.ComponentActivity
 import androidx.annotation.StringRes
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
@@ -15,6 +21,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.accessibility.enableAccessibilityChecks
@@ -37,6 +45,7 @@ import com.vasilispngs.videoplayer.ui.theme.VideoPlayerTheme
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
+import java.io.File
 
 class AccessibilityTest {
     @get:Rule
@@ -58,13 +67,13 @@ class AccessibilityTest {
             inProgress = listOf(Playback(uri = "file:///storage/usb/Movie.mkv", size = SIZE, positionMs = POSITION, durationMs = DURATION)),
             allFiles = false
         )
-        checkLightAndDark()
+        checkLightAndDark("home")
     }
 
     @Test
     fun emptyHome() {
         showHome(volumes = emptyList(), inProgress = emptyList(), allFiles = true)
-        checkLightAndDark()
+        checkLightAndDark("empty_home")
     }
 
     @Test
@@ -79,9 +88,9 @@ class AccessibilityTest {
                 onThemeMode = {}
             )
         }
-        checkLightAndDark()
+        checkLightAndDark("settings")
         compose.onNodeWithText(string(R.string.theme)).performClick()
-        checkLightAndDark()
+        checkLightAndDark("settings_theme")
     }
 
     @Test
@@ -110,7 +119,7 @@ class AccessibilityTest {
             )
         }
         compose.onNodeWithText(string(R.string.self_update_action)).assertIsDisplayed()
-        checkLightAndDark()
+        checkLightAndDark("app_update_available")
     }
 
     @Test
@@ -139,26 +148,26 @@ class AccessibilityTest {
                 )
             )
         )
-        checkLightAndDark()
+        checkLightAndDark("folder")
     }
 
     @Test
     fun emptyFolder() {
         showFolder(Listing.Loaded(emptyList()))
-        checkLightAndDark()
+        checkLightAndDark("empty_folder")
     }
 
     @Test
     fun loadingFolder() {
         showFolder(Listing.Loading)
-        checkLightAndDark()
+        checkLightAndDark("loading_folder")
     }
 
     @Test
     fun failedFolder() {
         showFolder(Listing.Failed(ErrorCode.Named("STATUS_ACCESS_DENIED")))
         compose.onNodeWithText(string(R.string.try_again)).assertIsDisplayed()
-        checkLightAndDark()
+        checkLightAndDark("failed_folder")
     }
 
     @Test
@@ -167,24 +176,31 @@ class AccessibilityTest {
             Surface {
                 PlaybackError(
                     code = ErrorCode.Named("ERROR_CODE_IO_FILE_NOT_FOUND"),
-                    insets = WindowInsets(0),
+                    insets = WindowInsets.safeDrawing,
                     onRetry = {},
                     onBack = {}
                 )
             }
         }
         compose.onNodeWithText(string(R.string.try_again)).assertIsDisplayed()
-        checkLightAndDark()
+        checkLightAndDark("playback_error")
     }
 
     @Test
     fun subtitleSync() {
         show {
-            Surface {
-                SubtitleSync(delayMs = 500L, onShift = {}, onReset = {}, onClose = {})
+            Surface(modifier = Modifier.fillMaxSize()) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .windowInsetsPadding(WindowInsets.safeDrawing),
+                    contentAlignment = Alignment.TopCenter
+                ) {
+                    SubtitleSync(delayMs = 500L, onShift = {}, onReset = {}, onClose = {})
+                }
             }
         }
-        checkLightAndDark()
+        checkLightAndDark("subtitle_sync")
     }
 
     private fun showHome(volumes: List<Volume>, inProgress: List<Playback>, allFiles: Boolean) = show {
@@ -219,11 +235,30 @@ class AccessibilityTest {
         }
     }
 
-    private fun checkLightAndDark() {
+    private fun checkLightAndDark(name: String) {
         dark = false
         compose.onRoot().tryPerformAccessibilityChecks()
+        screenshot("${name}_light")
         dark = true
         compose.onRoot().tryPerformAccessibilityChecks()
+        screenshot("${name}_dark")
+    }
+
+    private fun screenshot(name: String) {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val dir = File(
+            InstrumentationRegistry.getArguments().getString("additionalTestOutputDir")
+                ?: "/sdcard/Android/media/${instrumentation.targetContext.packageName}/additional_test_output"
+        )
+        check(dir.exists() || dir.mkdirs())
+        compose.waitForIdle()
+        SystemClock.sleep(100)
+        val bitmap = instrumentation.uiAutomation.takeScreenshot() ?: return
+        try {
+            check(File(dir, "$name.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) })
+        } finally {
+            bitmap.recycle()
+        }
     }
 
     private fun string(@StringRes id: Int): String = compose.activity.getString(id)

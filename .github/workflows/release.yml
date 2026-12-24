@@ -55,7 +55,7 @@ jobs:
         id: media3-jdk
         uses: actions/setup-java@v6
         with:
-          distribution: temurin
+          distribution: corretto
           java-version: ${{ env.MEDIA3_JAVA_VERSION }}
 
       - name: Build FFmpeg audio decoders
@@ -87,7 +87,7 @@ jobs:
       - name: Set up JDK
         uses: actions/setup-java@v6
         with:
-          distribution: temurin
+          distribution: corretto
           java-version: '27'
 
       - name: Setup Gradle
@@ -131,6 +131,14 @@ jobs:
           :baselineprofile:packageNonMinifiedRelease
           -Pandroid.testoptions.manageddevices.emulator.gpu=swiftshader_indirect
 
+      - name: Upload screenshots
+        uses: actions/upload-artifact@v7
+        with:
+          name: screenshots
+          path: app/build/outputs/managed_device_android_test_additional_output/debug/pixel10Api37/*.png
+          if-no-files-found: error
+          retention-days: 1
+
       - name: Prepare managed device cache
         if: steps.gmd-cache.outputs.cache-hit != 'true'
         run: find "$HOME/.android/avd/gradle-managed" -name '*.lock' -delete
@@ -171,7 +179,7 @@ jobs:
       - name: Set up JDK
         uses: actions/setup-java@v6
         with:
-          distribution: temurin
+          distribution: corretto
           java-version: '27'
 
       - name: Setup Gradle
@@ -263,7 +271,7 @@ jobs:
       - name: Set up JDK
         uses: actions/setup-java@v6
         with:
-          distribution: temurin
+          distribution: corretto
           java-version: '27'
 
       - name: Setup Gradle

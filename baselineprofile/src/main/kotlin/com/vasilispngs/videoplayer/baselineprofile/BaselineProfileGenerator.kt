@@ -53,8 +53,10 @@ class BaselineProfileGenerator {
                 onElement { textAsString() == drive }.click()
                 onElement { isScrollable }.scrollToElement(Direction.DOWN) { textAsString() == VIDEO }.click()
             }
-            check(device.wait(Until.gone(By.text(VIDEO)), WAIT_MS))
-            check(device.wait(Until.hasObject(By.text(VIDEO)), WAIT_MS))
+            check(device.wait(Until.gone(By.text(drive)), WAIT_MS)) { "Still showing $drive" }
+            check(device.wait(Until.hasObject(By.text(drive)), WAIT_MS)) {
+                "Missing $drive; visible: ${device.findObjects(By.pkg(PACKAGE_NAME)).mapNotNull { it.text }.distinct()}"
+            }
             device.pressBack()
         }
     }
@@ -71,10 +73,12 @@ private fun mountDrive(): String {
     shell("sm partition $disk public")
     val storage = instrumentation.context.getSystemService(StorageManager::class.java)
     val volume = poll { storage.storageVolumes.firstOrNull { it.isRemovable && it.state == Environment.MEDIA_MOUNTED && it.directory != null } }
-    val (output, input) = automation.executeShellCommandRw("dd of=${volume.directory}/$VIDEO")
-    ParcelFileDescriptor.AutoCloseOutputStream(input).use { sink -> instrumentation.context.assets.open(VIDEO).use { it.copyTo(sink) } }
-    val _ = ParcelFileDescriptor.AutoCloseInputStream(output).use { it.readBytes() }
-    check(VIDEO in shell("ls ${volume.directory}").lines())
+    poll {
+        val (output, input) = automation.executeShellCommandRw("dd of=${volume.directory}/$VIDEO")
+        ParcelFileDescriptor.AutoCloseOutputStream(input).use { sink -> instrumentation.context.assets.open(VIDEO).use { it.copyTo(sink) } }
+        val _ = ParcelFileDescriptor.AutoCloseInputStream(output).use { it.readBytes() }
+        Unit.takeIf { VIDEO in shell("ls ${volume.directory}").lines() }
+    }
     shell("appops set --uid $PACKAGE_NAME MANAGE_EXTERNAL_STORAGE allow")
     return volume.getDescription(instrumentation.context)
 }

@@ -1,16 +1,14 @@
-@file:OptIn(UnstableApi::class)
+@file:OptIn(UnstableApi::class, ExperimentalApi::class)
 
 package com.vasilispngs.videoplayer.ui
 
 import android.hardware.display.DisplayManager
 import android.net.Uri
 import android.os.SystemClock
-import android.text.format.DateUtils
 import android.view.accessibility.CaptioningManager
 import androidx.annotation.DrawableRes
 import androidx.annotation.OptIn
 import androidx.annotation.StringRes
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.CapturedAnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -18,7 +16,6 @@ import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -41,7 +38,6 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.FloatingToolbarDefaults
 import androidx.compose.material3.HorizontalFloatingToolbar
@@ -49,7 +45,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scrim
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -79,7 +74,6 @@ import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.keepScreenOn
-import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.LocalResources
@@ -105,16 +99,19 @@ import androidx.media3.session.MediaSession
 import androidx.media3.ui.DefaultTrackNameProvider
 import androidx.media3.ui.PlayerControlView
 import androidx.media3.ui.SubtitleView
-import androidx.media3.ui.compose.ContentFrame
 import androidx.media3.ui.compose.SURFACE_TYPE_SURFACE_VIEW
+import androidx.media3.ui.compose.material3.Player as MediaPlayer
+import androidx.media3.ui.compose.material3.PlayerDefaults
+import androidx.media3.ui.compose.material3.buttons.PlayPauseButton
+import androidx.media3.ui.compose.material3.buttons.SeekBackButton
+import androidx.media3.ui.compose.material3.buttons.SeekForwardButton
+import androidx.media3.ui.compose.material3.indicator.BufferingIndicator
 import androidx.media3.ui.compose.material3.indicator.ProgressSlider
-import androidx.media3.ui.compose.state.PlayPauseButtonState
-import androidx.media3.ui.compose.state.SeekBackButtonState
-import androidx.media3.ui.compose.state.SeekForwardButtonState
+import androidx.media3.ui.compose.state.SHOW_REPLAY_ON_ENDED
+import androidx.media3.ui.compose.state.SHOW_RETRY_ON_ERROR
 import androidx.media3.ui.compose.state.rememberCuesState
 import androidx.media3.ui.compose.state.rememberErrorState
 import androidx.media3.ui.compose.state.rememberPlayPauseButtonState
-import androidx.media3.ui.compose.state.rememberProgressStateWithTickInterval
 import androidx.media3.ui.compose.state.rememberSeekBackButtonState
 import androidx.media3.ui.compose.state.rememberSeekForwardButtonState
 import androidx.navigationevent.NavigationEventInfo
@@ -136,7 +133,6 @@ import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
 private const val NEXT_COUNTDOWN_SECONDS = 10
-private const val PROGRESS_TICK_MS = 1_000L
 private const val CHECKPOINT_INTERVAL_MS = 15_000L
 private const val SEEK_STREAK_WINDOW_MS = 1_000L
 private const val BASE_SEEK_STEP_MS = 10_000L
@@ -246,7 +242,7 @@ private fun overlayInsets(): WindowInsets = if (isTelevision()) {
     WindowInsets.safeDrawing.add(WindowInsets(offset, offset, offset, offset))
 }
 
-@kotlin.OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@kotlin.OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun PlayerContent(
     player: Player,
@@ -280,8 +276,6 @@ private fun PlayerContent(
     var lastSeekKey by remember { mutableStateOf<Key?>(null) }
     var lastSeekAt by remember { mutableLongStateOf(0L) }
     var seekStreak by remember { mutableIntStateOf(0) }
-    var seekEvent by remember { mutableIntStateOf(0) }
-    var seekFeedback by remember { mutableStateOf<Pair<Long, Int>?>(null) }
     val root = remember { FocusRequester() }
     val playFocus = remember { FocusRequester() }
     val playing = !playPause.showPlay
@@ -291,7 +285,6 @@ private fun PlayerContent(
         controls = false
         syncing = false
         scrubbing = false
-        seekFeedback = null
     }
 
     val hasError by rememberUpdatedState(playbackError != null)
@@ -341,15 +334,7 @@ private fun PlayerContent(
             controls = false
             syncing = false
             scrubbing = false
-            seekFeedback = null
             menu = null
-        }
-    }
-
-    LaunchedEffect(seekFeedback) {
-        if (seekFeedback != null) {
-            delay(SEEK_STREAK_WINDOW_MS)
-            seekFeedback = null
         }
     }
 
@@ -388,11 +373,9 @@ private fun PlayerContent(
                                 val forward = offset.x >= size.width / 2f
                                 if (forward && seekForward.isEnabled) {
                                     seekForward.onClick()
-                                    seekFeedback = BASE_SEEK_STEP_MS to ++seekEvent
                                     if (controlsVisible) interactions++
                                 } else if (!forward && seekBack.isEnabled) {
                                     seekBack.onClick()
-                                    seekFeedback = -BASE_SEEK_STEP_MS to ++seekEvent
                                     if (controlsVisible) interactions++
                                 }
                             }
@@ -426,20 +409,15 @@ private fun PlayerContent(
                         val delta = if (forward) step else -step
                         if (step == BASE_SEEK_STEP_MS) {
                             if (forward) {
-                                if (seekForward.isEnabled) {
-                                    seekForward.onClick()
-                                    seekFeedback = delta to ++seekEvent
-                                }
+                                if (seekForward.isEnabled) seekForward.onClick()
                             } else if (seekBack.isEnabled) {
                                 seekBack.onClick()
-                                seekFeedback = delta to ++seekEvent
                             }
                         } else if (player.isCommandAvailable(Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM)) {
                             val duration = player.duration
                             val raw = player.currentPosition + delta
                             val target = if (duration != C.TIME_UNSET && duration > 0L) raw.coerceIn(0L, duration) else raw.coerceAtLeast(0L)
                             player.seekTo(target)
-                            seekFeedback = delta to ++seekEvent
                         }
                         controls = true
                     }
@@ -452,56 +430,150 @@ private fun PlayerContent(
                 true
             }
     ) {
-        ContentFrame(
+        MediaPlayer(
             player = player,
             modifier = Modifier.fillMaxSize(),
             surfaceType = SURFACE_TYPE_SURFACE_VIEW,
-            subtitles = { Subtitles(player = player) }
+            subtitles = { Subtitles(player = player) },
+            artwork = null,
+            showControls = controls,
+            topControls = {
+                PlayerDefaults.TopControls(
+                    player = player,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .windowInsetsPadding(insets.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
+                ) {
+                    OverlayAction(
+                        icon = R.drawable.ic_arrow_back,
+                        label = R.string.back,
+                        onClick = onExit,
+                        modifier = Modifier.align(Alignment.CenterStart)
+                    )
+                    Row(
+                        modifier = Modifier.align(Alignment.CenterEnd),
+                        horizontalArrangement = Arrangement.spacedBy(SmallSpacing)
+                    ) {
+                        OverlayAction(
+                            icon = R.drawable.ic_audiotrack,
+                            label = R.string.audio,
+                            onClick = {
+                                interactions++
+                                menu = Menu.Audio
+                            },
+                            enabled = tracks.audio.size > 1
+                        )
+                        OverlayAction(
+                            icon = R.drawable.ic_subtitles,
+                            label = R.string.subtitles,
+                            onClick = {
+                                interactions++
+                                menu = Menu.Subtitles
+                            },
+                            enabled = tracks.text.isNotEmpty()
+                        )
+                    }
+                }
+            },
+            centerControls = {
+                LaunchedEffect(focusControls) {
+                    if (focusControls) {
+                        playFocus.requestFocus()
+                        focusControls = false
+                    }
+                }
+                PlayerDefaults.CenterControls(
+                    player = player,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .windowInsetsPadding(insets.only(WindowInsetsSides.Horizontal)),
+                    backSecondary = {},
+                    forwardSecondary = {},
+                    back = {
+                        SeekBackButton(
+                            player = player,
+                            painter = { painterResource(R.drawable.ic_replay_10) },
+                            colors = IconButtonDefaults.filledTonalIconButtonColors(),
+                            onClick = {
+                                interactions++
+                                this.onClick()
+                            }
+                        )
+                    },
+                    central = {
+                        PlayPauseButton(
+                            player = player,
+                            modifier = Modifier
+                                .size(IconButtonDefaults.mediumContainerSize())
+                                .focusRequester(playFocus),
+                            displayMode = SHOW_REPLAY_ON_ENDED or SHOW_RETRY_ON_ERROR,
+                            painter = {
+                                painterResource(
+                                    when {
+                                        showReplay || showRetry -> R.drawable.ic_restart_alt
+                                        showPlay -> R.drawable.ic_play
+                                        else -> R.drawable.ic_pause
+                                    }
+                                )
+                            },
+                            iconSize = IconButtonDefaults.mediumIconSize,
+                            shape = IconButtonDefaults.mediumRoundShape,
+                            colors = IconButtonDefaults.filledIconButtonColors(),
+                            onClick = {
+                                interactions++
+                                this.onClick()
+                            }
+                        )
+                    },
+                    forward = {
+                        SeekForwardButton(
+                            player = player,
+                            painter = { painterResource(R.drawable.ic_forward_10) },
+                            colors = IconButtonDefaults.filledTonalIconButtonColors(),
+                            onClick = {
+                                interactions++
+                                this.onClick()
+                            }
+                        )
+                    }
+                )
+            },
+            bottomControls = {
+                PlayerDefaults.BottomControls(
+                    player = player,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .windowInsetsPadding(insets.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal)),
+                    above = {
+                        Text(
+                            text = viewModel.uri.fileName,
+                            style = MaterialTheme.typography.titleLarge,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    },
+                    progressSlider = {
+                        ProgressSlider(
+                            player = player,
+                            onValueChange = {
+                                scrubbing = true
+                                interactions++
+                            },
+                            onValueChangeFinished = {
+                                scrubbing = false
+                                interactions++
+                            }
+                        )
+                    }
+                )
+            },
+            errorOverlay = null
         )
-        AnimatedVisibility(
-            visible = playPause.showBuffering && playbackError == null,
-            modifier = Modifier.align(Alignment.Center),
-            enter = fadeIn(fade),
-            exit = fadeOut(fade)
+        BufferingIndicator(
+            player = if (playbackError == null && !controls) player else null,
+            modifier = Modifier.align(Alignment.Center)
         ) {
             LoadingIndicator()
-        }
-        AnimatedVisibility(
-            visible = controls,
-            modifier = Modifier.matchParentSize(),
-            enter = fadeIn(fade),
-            exit = fadeOut(fade)
-        ) {
-            Box(modifier = Modifier.fillMaxSize()) {
-                Controls(
-                    player = player,
-                    title = viewModel.uri.fileName,
-                    playPause = playPause,
-                    seekBack = seekBack,
-                    seekForward = seekForward,
-                    playFocus = playFocus,
-                    focusControls = focusControls,
-                    onControlsFocused = { focusControls = false },
-                    onInteract = { interactions++ },
-                    onScrubbingChange = { scrubbing = it },
-                    hasMultipleAudio = tracks.audio.size > 1,
-                    hasSubtitles = tracks.text.isNotEmpty(),
-                    insets = insets,
-                    onBack = onExit,
-                    onAudio = { menu = Menu.Audio },
-                    onSubtitles = { menu = Menu.Subtitles }
-                )
-            }
-        }
-        CapturedAnimatedVisibility(
-            visible = seekFeedback != null && !syncing,
-            modifier = Modifier
-                .align(Alignment.TopCenter)
-                .windowInsetsPadding(insets.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)),
-            enter = fadeIn(fade),
-            exit = fadeOut(fade)
-        ) {
-            seekFeedback?.let { (delta, _) -> SeekStepBadge(deltaMs = delta) }
         }
         CapturedAnimatedVisibility(
             visible = syncing,
@@ -610,182 +682,21 @@ private fun PlayerContent(
 
 @kotlin.OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun BoxScope.Controls(
-    player: Player,
-    title: String,
-    playPause: PlayPauseButtonState,
-    seekBack: SeekBackButtonState,
-    seekForward: SeekForwardButtonState,
-    playFocus: FocusRequester,
-    focusControls: Boolean,
-    onControlsFocused: () -> Unit,
-    onInteract: () -> Unit,
-    onScrubbingChange: (Boolean) -> Unit,
-    hasMultipleAudio: Boolean,
-    hasSubtitles: Boolean,
-    insets: WindowInsets,
-    onBack: () -> Unit,
-    onAudio: () -> Unit,
-    onSubtitles: () -> Unit
-) {
-    LaunchedEffect(focusControls) {
-        if (focusControls) {
-            playFocus.requestFocus()
-            onControlsFocused()
-        }
-    }
-    Scrim(contentDescription = null, modifier = Modifier.matchParentSize(), onClick = null)
-    BarAction(
-        icon = R.drawable.ic_arrow_back,
-        label = stringResource(R.string.back),
-        onClick = onBack,
-        modifier = Modifier
-            .align(Alignment.TopStart)
-            .windowInsetsPadding(insets.only(WindowInsetsSides.Top + WindowInsetsSides.Start))
-    )
-    Column(
-        modifier = Modifier
-            .align(Alignment.BottomCenter)
-            .fillMaxWidth()
-            .windowInsetsPadding(insets.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)),
-        verticalArrangement = Arrangement.spacedBy(ContentMargin)
-    ) {
-        Text(text = title, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        PlaybackProgress(player = player, onInteract = onInteract, onScrubbingChange = onScrubbingChange)
-        Layout(
-            modifier = Modifier.fillMaxWidth(),
-            content = {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(ContentMargin),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    ControlButton(
-                        icon = R.drawable.ic_replay_10,
-                        label = R.string.rewind,
-                        onClick = {
-                            onInteract()
-                            seekBack.onClick()
-                        },
-                        enabled = seekBack.isEnabled
-                    )
-                    val playDescription = stringResource(if (playPause.showPlay) R.string.play else R.string.pause)
-                    ActionTooltip(label = playDescription) {
-                        FilledIconButton(
-                            onClick = {
-                                onInteract()
-                                playPause.onClick()
-                            },
-                            shapes = IconButtonDefaults.shapes(IconButtonDefaults.mediumRoundShape, IconButtonDefaults.mediumPressedShape),
-                            modifier = Modifier
-                                .size(IconButtonDefaults.mediumContainerSize())
-                                .focusRequester(playFocus),
-                            enabled = playPause.isEnabled
-                        ) {
-                            Icon(
-                                painter = painterResource(if (playPause.showPlay) R.drawable.ic_play else R.drawable.ic_pause),
-                                contentDescription = playDescription,
-                                modifier = Modifier.size(IconButtonDefaults.mediumIconSize)
-                            )
-                        }
-                    }
-                    ControlButton(
-                        icon = R.drawable.ic_forward_10,
-                        label = R.string.fast_forward,
-                        onClick = {
-                            onInteract()
-                            seekForward.onClick()
-                        },
-                        enabled = seekForward.isEnabled
-                    )
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(SmallSpacing)) {
-                    ControlButton(
-                        icon = R.drawable.ic_audiotrack,
-                        label = R.string.audio,
-                        onClick = {
-                            onInteract()
-                            onAudio()
-                        },
-                        enabled = hasMultipleAudio
-                    )
-                    ControlButton(
-                        icon = R.drawable.ic_subtitles,
-                        label = R.string.subtitles,
-                        onClick = {
-                            onInteract()
-                            onSubtitles()
-                        },
-                        enabled = hasSubtitles
-                    )
-                }
-            }
-        ) { measurables, constraints ->
-            val loose = constraints.copy(minWidth = 0)
-            val center = measurables[0].measure(loose)
-            val trailing = measurables[1].measure(loose)
-            val width = constraints.maxWidth
-            val height = maxOf(center.height, trailing.height)
-            val gap = SmallSpacing.roundToPx()
-            val trailingX = (width - trailing.width).coerceAtLeast(0)
-            val centerX = minOf((width - center.width) / 2, trailingX - gap - center.width).coerceAtLeast(0)
-            layout(width, height) {
-                center.placeRelative(centerX, (height - center.height) / 2)
-                trailing.placeRelative(trailingX, (height - trailing.height) / 2)
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalApi::class)
-@Composable
-private fun PlaybackProgress(
-    player: Player,
-    onInteract: () -> Unit,
-    onScrubbingChange: (Boolean) -> Unit
-) {
-    val progress = rememberProgressStateWithTickInterval(player, PROGRESS_TICK_MS)
-    if (progress.durationMs <= 0) return
-    var scrubbingFraction by remember(player) { mutableStateOf<Float?>(null) }
-    val positionMs = scrubbingFraction?.let { (it * progress.durationMs).toLong() } ?: progress.currentPositionMs
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(ContentMargin)) {
-        Text(text = elapsed(positionMs), style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = TABULAR_FIGURES))
-        ProgressSlider(
-            player = player,
-            modifier = Modifier.weight(1f),
-            onValueChange = { fraction ->
-                scrubbingFraction = fraction
-                onScrubbingChange(true)
-                onInteract()
-            },
-            onValueChangeFinished = {
-                scrubbingFraction = null
-                onScrubbingChange(false)
-                onInteract()
-            }
-        )
-        Text(text = elapsed(progress.durationMs), style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = TABULAR_FIGURES))
-    }
-}
-
-@kotlin.OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun ControlButton(
+private fun OverlayAction(
     @DrawableRes icon: Int,
     @StringRes label: Int,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    enabled: Boolean = true,
-    tooltipPosition: TooltipAnchorPosition = TooltipAnchorPosition.Above
+    enabled: Boolean = true
 ) {
     val description = stringResource(label)
-    ActionTooltip(label = description, position = tooltipPosition) {
+    ActionTooltip(label = description, position = TooltipAnchorPosition.Below) {
         FilledTonalIconButton(onClick = onClick, shapes = IconButtonDefaults.shapes(), modifier = modifier, enabled = enabled) {
             Icon(painter = painterResource(icon), contentDescription = description)
         }
     }
 }
 
-@kotlin.OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun SubtitleSync(
     delayMs: Long,
@@ -797,11 +708,11 @@ internal fun SubtitleSync(
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { focus.requestFocus() }
     HorizontalFloatingToolbar(expanded = true, modifier = modifier) {
-        ControlButton(
+        BarAction(
             icon = R.drawable.ic_remove,
-            label = R.string.subtitle_sync_earlier,
+            label = stringResource(R.string.subtitle_sync_earlier),
             onClick = { onShift(false) },
-            tooltipPosition = TooltipAnchorPosition.Below
+            tooltipBelow = true
         )
         Column(
             modifier = Modifier.padding(horizontal = ContentMargin),
@@ -813,28 +724,28 @@ internal fun SubtitleSync(
                 style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = TABULAR_FIGURES)
             )
         }
-        ControlButton(
+        BarAction(
             icon = R.drawable.ic_add,
-            label = R.string.subtitle_sync_later,
+            label = stringResource(R.string.subtitle_sync_later),
             onClick = { onShift(true) },
             modifier = Modifier.focusRequester(focus),
-            tooltipPosition = TooltipAnchorPosition.Below
+            tooltipBelow = true
         )
-        ControlButton(
+        BarAction(
             icon = R.drawable.ic_restart_alt,
-            label = R.string.subtitle_sync_reset,
+            label = stringResource(R.string.subtitle_sync_reset),
             onClick = {
                 focus.requestFocus()
                 onReset()
             },
             enabled = delayMs != 0L,
-            tooltipPosition = TooltipAnchorPosition.Below
+            tooltipBelow = true
         )
-        ControlButton(
+        BarAction(
             icon = R.drawable.ic_close,
-            label = R.string.close,
+            label = stringResource(R.string.close),
             onClick = onClose,
-            tooltipPosition = TooltipAnchorPosition.Below
+            tooltipBelow = true
         )
     }
 }
@@ -887,28 +798,6 @@ private fun FrameRateNotice(onPlay: () -> Unit, modifier: Modifier = Modifier) {
                 Text(text = stringResource(R.string.play))
             }
         }
-    }
-}
-
-@Composable
-private fun SeekStepBadge(deltaMs: Long, modifier: Modifier = Modifier) {
-    val seconds = (deltaMs / 1_000L).toInt()
-    val label = if (seconds % 60 == 0) {
-        stringResource(R.string.seek_minutes, seconds / 60)
-    } else {
-        stringResource(R.string.seek_seconds, seconds)
-    }
-    Surface(
-        modifier = modifier,
-        shape = MaterialTheme.shapes.full,
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        contentColor = MaterialTheme.colorScheme.onSurface
-    ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = TABULAR_FIGURES),
-            modifier = Modifier.padding(horizontal = ContentMargin, vertical = SmallSpacing)
-        )
     }
 }
 
@@ -990,5 +879,3 @@ private fun trackName(group: Tracks.Group): String {
     val name = provider.getTrackName(format)
     return format.label?.takeIf { it.isNotBlank() && it !in name }?.let { resources.getString(R.string.track_label, name, it) } ?: name
 }
-
-private fun elapsed(milliseconds: Long): String = DateUtils.formatElapsedTime(milliseconds.coerceAtLeast(0) / 1000)

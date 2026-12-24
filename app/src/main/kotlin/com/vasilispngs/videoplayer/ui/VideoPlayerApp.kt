@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.add
@@ -26,7 +25,6 @@ import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.exclude
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.onConsumedWindowInsetsChanged
 import androidx.compose.foundation.layout.only
@@ -36,7 +34,6 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
@@ -54,6 +51,7 @@ import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.ScaffoldDefaults
 import androidx.compose.material3.ScrimDefaults
+import androidx.compose.material3.SegmentedListItem
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -73,7 +71,6 @@ import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffo
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteType
 import androidx.compose.material3.rememberTooltipState
 import androidx.compose.material3.rememberTopAppBarState
-import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -88,7 +85,6 @@ import androidx.compose.runtime.saveable.rememberSerializable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
@@ -106,7 +102,6 @@ import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.isCrossWindowBlurEnabled
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
@@ -123,6 +118,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
 import androidx.navigation3.runtime.NavBackStack
+import androidx.navigation3.runtime.NavEntryDecorator
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
@@ -147,7 +143,6 @@ private val WideMargin = 24.dp
 private val MaxListWidth = WindowSizeClass.WIDTH_DP_MEDIUM_LOWER_BOUND.dp
 internal val SmallSpacing = 8.dp
 private val HeaderSpacing = 20.dp
-private val OptionHeight = 56.dp
 private val EmptyPadding = 48.dp
 private val EmptyIconSize = 48.dp
 private val TvOverscanHorizontal = 48.dp
@@ -209,6 +204,10 @@ fun VideoPlayerApp(viewModel: HomeViewModel, themeMode: ThemeMode, modifier: Mod
 
     val goBack: () -> Unit = { backStack.removeLastOrNull() }
 
+    val libraryDecorators = listOf(
+        rememberSaveableStateHolderNavEntryDecorator<Screen>(),
+        rememberViewModelStoreNavEntryDecorator<Screen>()
+    )
     val density = LocalDensity.current
     val scrimColor = HorizontalSharedAxisNavigationTransitions.scrimColor
     NavDisplay(
@@ -225,6 +224,7 @@ fun VideoPlayerApp(viewModel: HomeViewModel, themeMode: ThemeMode, modifier: Mod
             entry<Screen.Home> {
                 Library(
                     backStack = backStack,
+                    entryDecorators = libraryDecorators,
                     navigationSuiteType = navigationSuiteType,
                     navigationBar = navigationBar,
                     viewModel = viewModel,
@@ -253,6 +253,7 @@ fun VideoPlayerApp(viewModel: HomeViewModel, themeMode: ThemeMode, modifier: Mod
 @Composable
 private fun Library(
     backStack: NavBackStack<Screen>,
+    entryDecorators: List<NavEntryDecorator<Screen>>,
     navigationSuiteType: NavigationSuiteType,
     navigationBar: Boolean,
     viewModel: HomeViewModel,
@@ -385,15 +386,14 @@ private fun Library(
             }
         },
         modifier = Modifier.windowInsetsPadding(tvOverscan().only(WindowInsetsSides.Start)),
-        navigationSuiteType = navigationSuiteType,
-        navigationItemVerticalArrangement = Arrangement.Center
+        navigationSuiteType = navigationSuiteType
     ) {
         val density = LocalDensity.current
         val scrimColor = HorizontalSharedAxisNavigationTransitions.scrimColor
         NavDisplay(
             backStack = entries,
             onBack = goBack,
-            entryDecorators = listOf(rememberSaveableStateHolderNavEntryDecorator(), rememberViewModelStoreNavEntryDecorator()),
+            entryDecorators = entryDecorators,
             transitionSpec = {
                 if (initialState.tab() != targetState.tab()) {
                     FadeThroughNavigationTransitions.transform()
@@ -605,10 +605,12 @@ internal fun BarAction(
     @DrawableRes icon: Int,
     label: String,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    tooltipBelow: Boolean = false
 ) {
-    ActionTooltip(label = label) {
-        IconButton(onClick = onClick, shapes = IconButtonDefaults.shapes(), modifier = modifier) {
+    ActionTooltip(label = label, position = if (tooltipBelow) TooltipAnchorPosition.Below else TooltipAnchorPosition.Above) {
+        IconButton(onClick = onClick, shapes = IconButtonDefaults.shapes(), modifier = modifier, enabled = enabled) {
             Icon(painter = painterResource(icon), contentDescription = label)
         }
     }
@@ -648,7 +650,7 @@ internal fun EmptyState(
 internal fun SectionHeader(text: String, modifier: Modifier = Modifier) {
     Text(
         text = text,
-        style = MaterialTheme.typography.labelLargeEmphasized,
+        style = MaterialTheme.typography.labelMedium,
         color = MaterialTheme.colorScheme.primary,
         modifier = modifier
             .padding(start = ContentMargin, top = HeaderSpacing, end = ContentMargin, bottom = SmallSpacing)
@@ -689,29 +691,21 @@ internal fun <T> OptionDialog(
         dismissButton = extraButton,
         title = { Text(text = title) },
         text = {
-            val optionShape = MaterialTheme.shapes.large
-            Column(modifier = Modifier.verticalScroll(rememberScrollState()).selectableGroup()) {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()).selectableGroup(),
+                verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)
+            ) {
                 options.forEachIndexed { index, option ->
                     val selected = option == current
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .then(if (index == focusedIndex) Modifier.focusRequester(focus) else Modifier)
-                            .height(OptionHeight)
-                            .clip(optionShape)
-                            .selectable(
-                                selected = selected,
-                                interactionSource = null,
-                                indication = ripple(focusRingShape = optionShape),
-                                role = Role.RadioButton,
-                                onClick = { onSelect(option) }
-                            )
-                            .padding(horizontal = SmallSpacing),
-                        horizontalArrangement = Arrangement.spacedBy(ContentMargin),
-                        verticalAlignment = Alignment.CenterVertically
+                    SegmentedListItem(
+                        selected = selected,
+                        onClick = { onSelect(option) },
+                        shapes = ListItemDefaults.segmentedShapes(index, options.size),
+                        colors = listItemColors(),
+                        modifier = if (index == focusedIndex) Modifier.focusRequester(focus) else Modifier,
+                        leadingContent = { RadioButton(selected = selected, onClick = null) }
                     ) {
-                        RadioButton(selected = selected, onClick = null)
-                        Text(text = label(option), style = MaterialTheme.typography.bodyLarge)
+                        Text(text = label(option))
                     }
                 }
             }
