@@ -53,8 +53,8 @@ class BaselineProfileGenerator {
                 onElement { textAsString() == drive }.click()
                 onElement { isScrollable }.scrollToElement(Direction.DOWN) { textAsString() == VIDEO }.click()
             }
-            device.wait(Until.gone(By.text(VIDEO)), WAIT_MS)
-            device.wait(Until.hasObject(By.text(VIDEO)), WAIT_MS)
+            check(device.wait(Until.gone(By.text(VIDEO)), WAIT_MS))
+            check(device.wait(Until.hasObject(By.text(VIDEO)), WAIT_MS))
             device.pressBack()
         }
     }
