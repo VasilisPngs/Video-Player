@@ -61,7 +61,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TooltipAnchorPosition
 import androidx.compose.material3.TooltipBox
 import androidx.compose.material3.TooltipDefaults
-import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.MediumFlexibleTopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.TopAppBarState
 import androidx.compose.material3.adaptive.currentWindowAdaptiveInfoV2
@@ -500,7 +500,7 @@ internal fun ListScreen(
         CompactMargin
     }
     val overscan = tvOverscan()
-    val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior(scrollableState = listState, state = barState)
+    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior(state = barState)
     val reveal = rememberTopReveal(listState, barState)
     val contentInsets = ScaffoldDefaults.contentWindowInsets.add(overscan.only(WindowInsetsSides.Bottom + WindowInsetsSides.End))
     var consumedInsets by remember { mutableStateOf(WindowInsets(0)) }
@@ -510,6 +510,7 @@ internal fun ListScreen(
         val insets = contentInsets.exclude(consumedInsets).asPaddingValues()
         val safeWidth = maxWidth - insets.calculateStartPadding(layoutDirection) - insets.calculateEndPadding(layoutDirection)
         val sideMargin = ((safeWidth - MaxListWidth) / 2).coerceAtLeast(margin)
+        val barSidePadding = (sideMargin - CompactMargin).coerceAtLeast(0.dp)
         val backDown = when {
             hasContent -> focus
             snackbarAction && snackbarFocus != null -> snackbarFocus
@@ -517,7 +518,7 @@ internal fun ListScreen(
         }
         Scaffold(
             topBar = {
-                TopAppBar(
+                MediumFlexibleTopAppBar(
                     title = { Text(text = title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                     navigationIcon = {
                         if (onBack != null) {
@@ -529,8 +530,9 @@ internal fun ListScreen(
                             )
                         }
                     },
-                    windowInsets = TopAppBarDefaults.windowInsets.add(overscan.only(WindowInsetsSides.Top + WindowInsetsSides.End)),
-                    contentPadding = PaddingValues(horizontal = sideMargin - CompactMargin),
+                    windowInsets = TopAppBarDefaults.windowInsets
+                        .add(overscan.only(WindowInsetsSides.Top + WindowInsetsSides.End))
+                        .add(WindowInsets(left = barSidePadding, right = barSidePadding)),
                     scrollBehavior = scrollBehavior
                 )
             },
@@ -766,6 +768,7 @@ private fun rememberTopReveal(listState: LazyListState, barState: TopAppBarState
 private fun CoroutineScope.reveal(listState: LazyListState, barState: TopAppBarState) {
     launch {
         listState.animateScrollToItem(0)
+        barState.heightOffset = 0f
         barState.contentOffset = 0f
     }
 }
