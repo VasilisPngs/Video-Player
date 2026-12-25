@@ -11,7 +11,7 @@ git clone --quiet --depth 1 --branch "$FFMPEG_BRANCH" https://github.com/FFmpeg/
 python3 - "$module/src/main/jni/build_ffmpeg.sh" <<'PY'
 import sys
 path = sys.argv[1]
-script = open(path).read()
+script = open(path).read().replace("    --disable-postproc\n", "")
 cut = script.index("./configure \\\n    --libdir=android-libs/x86 ")
 open(path, "w").write(script[:cut])
 PY

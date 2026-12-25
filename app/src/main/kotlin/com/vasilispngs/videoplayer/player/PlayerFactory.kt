@@ -9,6 +9,7 @@ import androidx.annotation.OptIn
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.Format
+import androidx.media3.common.MimeTypes
 import androidx.media3.common.Player
 import androidx.media3.common.Timeline
 import androidx.media3.common.util.UnstableApi
@@ -18,9 +19,14 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.FormatHolder
 import androidx.media3.exoplayer.ForwardingRenderer
 import androidx.media3.exoplayer.Renderer
+import androidx.media3.exoplayer.RendererCapabilities
 import androidx.media3.exoplayer.RendererConfiguration
 import androidx.media3.exoplayer.SeekParameters
+import androidx.media3.exoplayer.audio.AudioRendererEventListener
+import androidx.media3.exoplayer.audio.AudioSink
+import androidx.media3.exoplayer.mediacodec.MediaCodecInfo
 import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
+import androidx.media3.exoplayer.mediacodec.MediaCodecUtil
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.source.MediaSource
 import androidx.media3.exoplayer.source.SampleStream
@@ -39,6 +45,21 @@ import kotlin.jvm.optionals.getOrNull
 private const val SEEK_INCREMENT_MS = 10_000L
 private const val REWIND_WINDOW_US = 300_000_000L
 private const val MAX_REWIND_CACHE_BYTES = 16L * 1024 * 1024
+private const val FFMPEG_AUDIO_RENDERER = "androidx.media3.decoder.ffmpeg.FfmpegAudioRenderer"
+
+private val INPROC_AUDIO_DECODERS = setOf(
+    "c2.android.inproc.opus.decoder",
+    "c2.android.inproc.aac.decoder",
+    "c2.android.inproc.flac.decoder",
+    "c2.android.inproc.mp3.decoder"
+)
+
+internal val PREFERRED_FFMPEG_AUDIO_MIMES = setOf(
+    MimeTypes.AUDIO_TRUEHD,
+    MimeTypes.AUDIO_DTS,
+    MimeTypes.AUDIO_DTS_HD,
+    MimeTypes.AUDIO_DTS_EXPRESS
+)
 
 class SubtitleDelay {
     @Volatile
@@ -54,6 +75,7 @@ class SubtitleDelay {
 
 internal fun buildPlayer(context: Context, delay: SubtitleDelay): ExoPlayer {
     val extractors = DefaultExtractorsFactory()
+        .setConstantBitrateSeekingEnabled(true)
         .setTsExtractorFlags(DefaultTsPayloadReaderFactory.FLAG_ENABLE_HDMV_DTS_AUDIO_STREAMS)
     val mediaSources = DefaultMediaSourceFactory(context, extractors).setSubtitleParserFactory(DefaultSubtitleParserFactory(SubtitleCharsetDetector))
     val tracks = DefaultTrackSelector(
@@ -88,13 +110,28 @@ internal fun buildPlayer(context: Context, delay: SubtitleDelay): ExoPlayer {
     return player
 }
 
-private class PlayerRenderersFactory(context: Context, private val delay: SubtitleDelay) : DefaultRenderersFactory(context) {
+internal object InprocPreferredMediaCodecSelector : MediaCodecSelector {
+    override fun getDecoderInfos(
+        mimeType: String,
+        requiresSecureDecoder: Boolean,
+        requiresTunnelingDecoder: Boolean
+    ): List<MediaCodecInfo> = prioritizeInprocAudioDecoders(
+        MediaCodecUtil.getDecoderInfos(mimeType, requiresSecureDecoder, requiresTunnelingDecoder)
+    )
+}
+
+internal fun prioritizeInprocAudioDecoders(decoders: List<MediaCodecInfo>): List<MediaCodecInfo> =
+    decoders.sortedByDescending { it.name in INPROC_AUDIO_DECODERS }
+
+internal class PlayerRenderersFactory(context: Context, private val delay: SubtitleDelay) : DefaultRenderersFactory(context) {
     var textRenderer: DelayedTextRenderer? = null
         private set
 
     init {
-        setExtensionRendererMode(EXTENSION_RENDERER_MODE_PREFER)
+        setExtensionRendererMode(EXTENSION_RENDERER_MODE_ON)
         setEnableDecoderFallback(true)
+        setEnableAudioFloatOutput(true)
+        setMediaCodecSelector(InprocPreferredMediaCodecSelector)
     }
 
     override fun buildVideoRenderers(
@@ -119,6 +156,32 @@ private class PlayerRenderersFactory(context: Context, private val delay: Subtit
         )
     }
 
+    override fun buildAudioRenderers(
+        context: Context,
+        extensionRendererMode: Int,
+        mediaCodecSelector: MediaCodecSelector,
+        enableDecoderFallback: Boolean,
+        audioSink: AudioSink,
+        eventHandler: Handler,
+        eventListener: AudioRendererEventListener,
+        out: ArrayList<Renderer>
+    ) {
+        val start = out.size
+        super.buildAudioRenderers(
+            context,
+            EXTENSION_RENDERER_MODE_ON,
+            mediaCodecSelector,
+            enableDecoderFallback,
+            audioSink,
+            eventHandler,
+            eventListener,
+            out
+        )
+        createFfmpegAudioRenderer(eventHandler, eventListener, audioSink)?.let { preferred ->
+            out.add(start, FilteredAudioRenderer(preferred) { it.sampleMimeType in PREFERRED_FFMPEG_AUDIO_MIMES })
+        }
+    }
+
     override fun buildTextRenderers(
         context: Context,
         output: TextOutput,
@@ -128,6 +191,47 @@ private class PlayerRenderersFactory(context: Context, private val delay: Subtit
     ) {
         out.add(DelayedTextRenderer(TextRenderer(output, outputLooper), delay).also { textRenderer = it })
     }
+}
+
+private fun createFfmpegAudioRenderer(
+    eventHandler: Handler,
+    eventListener: AudioRendererEventListener,
+    audioSink: AudioSink
+): Renderer? = try {
+    Class.forName(FFMPEG_AUDIO_RENDERER)
+        .getConstructor(Handler::class.java, AudioRendererEventListener::class.java, AudioSink::class.java)
+        .newInstance(eventHandler, eventListener, audioSink) as Renderer
+} catch (_: ClassNotFoundException) {
+    null
+}
+
+internal class FilteredAudioRenderer(
+    private val delegate: Renderer,
+    private val accept: (Format) -> Boolean
+) : ForwardingRenderer(delegate) {
+    private val filteredCapabilities = object : RendererCapabilities {
+        private val base = delegate.capabilities
+
+        override fun getName(): String = base.name
+
+        override fun getTrackType(): Int = base.trackType
+
+        override fun supportsFormat(format: Format): Int = when {
+            !MimeTypes.isAudio(format.sampleMimeType) -> RendererCapabilities.create(C.FORMAT_UNSUPPORTED_TYPE)
+            accept(format) -> base.supportsFormat(format)
+            else -> RendererCapabilities.create(C.FORMAT_UNSUPPORTED_SUBTYPE)
+        }
+
+        override fun supportsMixedMimeTypeAdaptation(): Int = base.supportsMixedMimeTypeAdaptation()
+
+        override fun setListener(listener: RendererCapabilities.Listener) {
+            base.setListener { listener.onRendererCapabilitiesChanged(this@FilteredAudioRenderer) }
+        }
+
+        override fun clearListener() = base.clearListener()
+    }
+
+    override fun getCapabilities(): RendererCapabilities = filteredCapabilities
 }
 
 internal class DelayedTextRenderer(

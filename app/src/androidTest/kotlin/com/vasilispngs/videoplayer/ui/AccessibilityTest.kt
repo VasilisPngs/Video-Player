@@ -1,8 +1,12 @@
+@file:OptIn(UnstableApi::class)
+
 package com.vasilispngs.videoplayer.ui
 
 import android.graphics.Bitmap
+import android.os.Looper
 import android.os.SystemClock
 import androidx.activity.ComponentActivity
+import androidx.annotation.OptIn
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
@@ -10,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -32,6 +37,9 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.tryPerformAccessibilityChecks
 import androidx.core.net.toUri
+import androidx.media3.common.Player
+import androidx.media3.common.SimpleBasePlayer
+import androidx.media3.common.util.UnstableApi
 import androidx.test.platform.app.InstrumentationRegistry
 import com.vasilispngs.videoplayer.R
 import com.vasilispngs.videoplayer.data.Entry
@@ -170,6 +178,33 @@ class AccessibilityTest {
     }
 
     @Test
+    fun playerControls() {
+        compose.setContent {
+            val player = remember { PreviewPlayer() }
+            VideoPlayerTheme(darkTheme = true) {
+                Surface(
+                    modifier = Modifier.fillMaxSize(),
+                    color = MaterialTheme.colorScheme.scrim,
+                    contentColor = MaterialTheme.colorScheme.onSurface
+                ) {
+                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
+                        PlayerBottomControls(
+                            player = player,
+                            title = "Movie.mkv",
+                            insets = WindowInsets.safeDrawing,
+                            onScrubStart = {},
+                            onScrubEnd = {}
+                        )
+                    }
+                }
+            }
+        }
+        compose.onNodeWithText("Movie.mkv").assertIsDisplayed()
+        compose.onRoot().tryPerformAccessibilityChecks()
+        screenshot("player_controls_dark")
+    }
+
+    @Test
     fun playbackError() {
         show {
             Surface {
@@ -260,6 +295,30 @@ class AccessibilityTest {
     }
 
     private fun string(@StringRes id: Int): String = compose.activity.getString(id)
+
+    private class PreviewPlayer : SimpleBasePlayer(Looper.getMainLooper()) {
+        override fun getState(): State = State.Builder()
+            .setAvailableCommands(
+                Player.Commands.Builder()
+                    .addAll(
+                        Player.COMMAND_GET_TIMELINE,
+                        Player.COMMAND_GET_CURRENT_MEDIA_ITEM,
+                        Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM
+                    )
+                    .build()
+            )
+            .setPlaybackState(Player.STATE_READY)
+            .setPlaylist(
+                listOf(
+                    MediaItemData.Builder("preview")
+                        .setDurationUs(DURATION * 1_000L)
+                        .setIsSeekable(true)
+                        .build()
+                )
+            )
+            .setContentPositionMs(POSITION)
+            .build()
+    }
 
     private companion object {
         const val SIZE = 4_000_000_000L

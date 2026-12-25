@@ -17,8 +17,8 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  FFMPEG_BRANCH: release/6.0
-  FFMPEG_DECODERS: truehd dca
+  FFMPEG_BRANCH: release/9.1
+  FFMPEG_DECODERS: mlp truehd dca ac3 eac3 alac
   NDK_VERSION: 31.0.16996043
   CMAKE_VERSION: 4.4.5
   MEDIA3_JAVA_VERSION: 26

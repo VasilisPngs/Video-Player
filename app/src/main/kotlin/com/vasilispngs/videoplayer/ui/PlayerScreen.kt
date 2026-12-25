@@ -10,6 +10,7 @@ import androidx.annotation.DrawableRes
 import androidx.annotation.OptIn
 import androidx.annotation.StringRes
 import androidx.compose.animation.CapturedAnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.focusable
@@ -74,6 +75,8 @@ import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.keepScreenOn
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.LocalResources
@@ -136,6 +139,7 @@ private const val NEXT_COUNTDOWN_SECONDS = 10
 private const val CHECKPOINT_INTERVAL_MS = 15_000L
 private const val SEEK_STREAK_WINDOW_MS = 1_000L
 private const val BASE_SEEK_STEP_MS = 10_000L
+private const val MAX_SUBTITLE_BOTTOM_PADDING_FRACTION = 0.5f
 
 private fun seekStepMs(streak: Int): Long = when {
     streak <= 3 -> BASE_SEEK_STEP_MS
@@ -215,7 +219,11 @@ fun PlayerScreen(viewModel: PlayerViewModel, onExit: () -> Unit, onNext: (Uri) -
 
     VideoPlayerTheme(darkTheme = true) {
         val insets = overlayInsets()
-        Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.scrim) {
+        Surface(
+            modifier = Modifier.fillMaxSize(),
+            color = MaterialTheme.colorScheme.scrim,
+            contentColor = MaterialTheme.colorScheme.onSurface
+        ) {
             player?.let {
                 PlayerContent(
                     player = it,
@@ -276,10 +284,28 @@ private fun PlayerContent(
     var lastSeekKey by remember { mutableStateOf<Key?>(null) }
     var lastSeekAt by remember { mutableLongStateOf(0L) }
     var seekStreak by remember { mutableIntStateOf(0) }
+    var bottomControlsTop by remember { mutableFloatStateOf(Float.POSITIVE_INFINITY) }
+    var subtitlesTop by remember { mutableFloatStateOf(0f) }
+    var subtitlesBottom by remember { mutableFloatStateOf(0f) }
     val root = remember { FocusRequester() }
     val playFocus = remember { FocusRequester() }
     val playing = !playPause.showPlay
     val fade = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
+    val subtitleFrameHeight = subtitlesBottom - subtitlesTop
+    val targetSubtitleBottomPadding = if (controls && bottomControlsTop.isFinite() && subtitleFrameHeight > 0f) {
+        val overlap = (subtitlesBottom - bottomControlsTop).coerceAtLeast(0f)
+        maxOf(
+            SubtitleView.DEFAULT_BOTTOM_PADDING_FRACTION,
+            (overlap / subtitleFrameHeight).coerceAtMost(MAX_SUBTITLE_BOTTOM_PADDING_FRACTION)
+        )
+    } else {
+        SubtitleView.DEFAULT_BOTTOM_PADDING_FRACTION
+    }
+    val subtitleBottomPadding = animateFloatAsState(
+        targetValue = targetSubtitleBottomPadding,
+        animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
+        label = "subtitleBottomPadding"
+    )
     val hide = {
         root.requestFocus()
         controls = false
@@ -434,7 +460,16 @@ private fun PlayerContent(
             player = player,
             modifier = Modifier.fillMaxSize(),
             surfaceType = SURFACE_TYPE_SURFACE_VIEW,
-            subtitles = { Subtitles(player = player) },
+            subtitles = {
+                Subtitles(
+                    player = player,
+                    bottomPaddingFraction = { subtitleBottomPadding.value },
+                    onBoundsPositioned = { top, bottom ->
+                        subtitlesTop = top
+                        subtitlesBottom = bottom
+                    }
+                )
+            },
             artwork = null,
             showControls = controls,
             topControls = {
@@ -539,32 +574,19 @@ private fun PlayerContent(
                 )
             },
             bottomControls = {
-                PlayerDefaults.BottomControls(
+                PlayerBottomControls(
                     player = player,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .windowInsetsPadding(insets.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal)),
-                    above = {
-                        Text(
-                            text = viewModel.uri.fileName,
-                            style = MaterialTheme.typography.titleLarge,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
+                    title = viewModel.uri.fileName,
+                    insets = insets,
+                    onScrubStart = {
+                        scrubbing = true
+                        interactions++
                     },
-                    progressSlider = {
-                        ProgressSlider(
-                            player = player,
-                            onValueChange = {
-                                scrubbing = true
-                                interactions++
-                            },
-                            onValueChangeFinished = {
-                                scrubbing = false
-                                interactions++
-                            }
-                        )
-                    }
+                    onScrubEnd = {
+                        scrubbing = false
+                        interactions++
+                    },
+                    modifier = Modifier.onGloballyPositioned { bottomControlsTop = it.positionInRoot().y }
                 )
             },
             errorOverlay = null
@@ -833,12 +855,54 @@ internal fun PlaybackError(code: ErrorCode, insets: WindowInsets, onRetry: () ->
 }
 
 @Composable
-private fun Subtitles(player: Player) {
+internal fun PlayerBottomControls(
+    player: Player?,
+    title: String,
+    insets: WindowInsets,
+    onScrubStart: () -> Unit,
+    onScrubEnd: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val scheme = MaterialTheme.colorScheme
+    val bottomScheme = remember(scheme) { scheme.copy(background = scheme.scrim) }
+    MaterialTheme(colorScheme = bottomScheme) {
+        PlayerDefaults.BottomControls(
+            player = player,
+            modifier = modifier
+                .fillMaxWidth()
+                .padding(top = ContentMargin)
+                .windowInsetsPadding(insets.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal)),
+            above = {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleLarge,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            },
+            progressSlider = {
+                ProgressSlider(
+                    player = player,
+                    onValueChange = { onScrubStart() },
+                    onValueChangeFinished = onScrubEnd
+                )
+            }
+        )
+    }
+}
+
+@Composable
+private fun Subtitles(
+    player: Player,
+    bottomPaddingFraction: () -> Float,
+    onBoundsPositioned: (top: Float, bottom: Float) -> Unit
+) {
     val context = LocalContext.current
     val view = remember(context) { SubtitleView(context) }
     val captioning: CaptioningManager? = remember(context) { context.getSystemService(CaptioningManager::class.java) }
     var style by remember(captioning) { mutableStateOf(captioning?.userStyle) }
     var scale by remember(captioning) { mutableFloatStateOf(captioning?.fontScale ?: 1f) }
+    var appliedBottomPadding by remember(view) { mutableFloatStateOf(SubtitleView.DEFAULT_BOTTOM_PADDING_FRACTION) }
     DisposableEffect(captioning) {
         if (captioning == null) return@DisposableEffect onDispose {}
         val listener = object : CaptioningManager.CaptioningChangeListener() {
@@ -858,11 +922,27 @@ private fun Subtitles(player: Player) {
         view.setFractionalTextSize(SubtitleView.DEFAULT_TEXT_SIZE_FRACTION * scale)
     }
     val cues = rememberCuesState(player).cues
-    AndroidView(
-        factory = { view },
-        modifier = Modifier.fillMaxSize(),
-        update = { it.setCues(cues) }
-    )
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .onGloballyPositioned { coordinates ->
+                val top = coordinates.positionInRoot().y
+                onBoundsPositioned(top, top + coordinates.size.height)
+            }
+    ) {
+        AndroidView(
+            factory = { view },
+            modifier = Modifier.fillMaxSize(),
+            update = {
+                val fraction = bottomPaddingFraction()
+                if (appliedBottomPadding != fraction) {
+                    it.setBottomPaddingFraction(fraction)
+                    appliedBottomPadding = fraction
+                }
+                it.setCues(cues)
+            }
+        )
+    }
 }
 
 @Composable
