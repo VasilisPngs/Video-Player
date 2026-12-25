@@ -129,7 +129,7 @@ internal fun HomeContent(
 
     ReportDrawnWhen { loaded }
 
-    ListScreen(title = stringResource(R.string.home), focus = focus, onBack = null, listState = listState, barState = barState, hasContent = hasContent, snackbarHost = snackbarHost) { contentPadding, emptyMinHeight, nestedScroll, reveal ->
+    ListScreen(title = stringResource(R.string.app_name), focus = focus, onBack = null, listState = listState, barState = barState, hasContent = hasContent, snackbarHost = snackbarHost) { contentPadding, emptyMinHeight, nestedScroll, reveal ->
         LazyColumn(
             state = listState,
             modifier = Modifier

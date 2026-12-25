@@ -38,7 +38,7 @@ class BaselineProfileGenerator {
         uiAutomator {
             onElement { textAsString() == "Settings" }.click()
             onElement { textAsString() == "Theme" }.click()
-            onElement { textAsString() == "Cancel" }.click()
+            onElement { textAsString() == "OK" }.click()
             pressBack()
         }
     }

@@ -119,10 +119,7 @@ internal fun SettingsContent(
             current = themeMode,
             label = { stringResource(it.labelRes) },
             onDismiss = { themeDialog = false },
-            onSelect = {
-                themeDialog = false
-                onThemeMode(it)
-            }
+            onSelect = onThemeMode
         )
     }
 }

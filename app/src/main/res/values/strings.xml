@@ -4,6 +4,7 @@
     <string name="settings">Settings</string>
     <string name="back">Back</string>
     <string name="close">Close</string>
+    <string name="ok">OK</string>
     <string name="cancel">Cancel</string>
     <string name="continue_watching">Continue watching</string>
     <string name="remove_named">Remove %1$s</string>

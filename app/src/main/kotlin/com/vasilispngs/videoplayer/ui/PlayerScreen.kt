@@ -643,10 +643,7 @@ private fun PlayerContent(
             options = tracks.audio,
             current = tracks.audio.firstOrNull(Tracks.Group::isSelected),
             onDismiss = { menu = null },
-            onSelect = { group ->
-                menu = null
-                group?.let { viewModel.selectAudio(player, it) }
-            },
+            onSelect = { group -> group?.let { viewModel.selectAudio(player, it) } },
             label = { group -> group?.let { trackName(it) }.orEmpty() }
         )
         Menu.Subtitles -> {
@@ -656,10 +653,7 @@ private fun PlayerContent(
                 options = listOf(null) + tracks.text,
                 current = current,
                 onDismiss = { menu = null },
-                onSelect = {
-                    menu = null
-                    viewModel.selectText(player, it)
-                },
+                onSelect = { viewModel.selectText(player, it) },
                 label = { group -> group?.let { trackName(it) } ?: stringResource(R.string.subtitles_off) },
                 extraButton = {
                     TextButton(

@@ -44,6 +44,7 @@ import androidx.compose.material3.HorizontalSharedAxisNavigationTransitions
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.PlainTooltip
@@ -51,7 +52,6 @@ import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.ScaffoldDefaults
 import androidx.compose.material3.ScrimDefaults
-import androidx.compose.material3.SegmentedListItem
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -89,6 +89,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusEvent
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.layout.onSizeChanged
@@ -671,6 +672,16 @@ internal fun <T> OptionDialog(
     val parentInput = LocalInputModeManager.current
     val focus = remember { FocusRequester() }
     val focusedIndex = options.indexOf(current).takeIf { it >= 0 } ?: 0
+    val colors = ListItemDefaults.colors(
+        containerColor = Color.Transparent,
+        selectedContainerColor = Color.Transparent,
+        selectedContentColor = MaterialTheme.colorScheme.onSurface,
+        selectedLeadingContentColor = MaterialTheme.colorScheme.onSurfaceVariant
+    )
+    val rowPadding = PaddingValues(
+        top = ListItemDefaults.ContentPadding.calculateTopPadding(),
+        bottom = ListItemDefaults.ContentPadding.calculateBottomPadding()
+    )
     AlertDialog(
         onDismissRequest = onDismiss,
         confirmButton = {
@@ -680,7 +691,7 @@ internal fun <T> OptionDialog(
                 shapes = ButtonDefaults.shapes(),
                 modifier = if (options.isEmpty()) Modifier.focusRequester(focus) else Modifier
             ) {
-                Text(text = stringResource(R.string.cancel))
+                Text(text = stringResource(R.string.ok))
             }
             LaunchedEffect(Unit) {
                 if (parentInput.inputMode == InputMode.Keyboard || dialogInput.inputMode == InputMode.Keyboard) {
@@ -691,17 +702,14 @@ internal fun <T> OptionDialog(
         dismissButton = extraButton,
         title = { Text(text = title) },
         text = {
-            Column(
-                modifier = Modifier.verticalScroll(rememberScrollState()).selectableGroup(),
-                verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)
-            ) {
+            Column(modifier = Modifier.verticalScroll(rememberScrollState()).selectableGroup()) {
                 options.forEachIndexed { index, option ->
                     val selected = option == current
-                    SegmentedListItem(
+                    ListItem(
                         selected = selected,
                         onClick = { onSelect(option) },
-                        shapes = ListItemDefaults.segmentedShapes(index, options.size),
-                        colors = listItemColors(),
+                        colors = colors,
+                        contentPadding = rowPadding,
                         modifier = if (index == focusedIndex) Modifier.focusRequester(focus) else Modifier,
                         leadingContent = { RadioButton(selected = selected, onClick = null) }
                     ) {
