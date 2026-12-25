@@ -113,7 +113,6 @@ class AccessibilityTest {
                 listState = rememberLazyListState(),
                 barState = rememberTopAppBarState(),
                 focus = remember { FocusRequester() },
-                focusOnOpen = true,
                 onOpen = {},
                 snackbarHost = { SnackbarHost(hostState = snackbarHostState) }
             )
@@ -213,7 +212,6 @@ class AccessibilityTest {
             listState = rememberLazyListState(),
             barState = rememberTopAppBarState(),
             focus = remember { FocusRequester() },
-            focusOnOpen = true,
             onOpen = {}
         )
     }

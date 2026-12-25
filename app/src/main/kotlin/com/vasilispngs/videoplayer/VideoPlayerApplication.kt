@@ -22,12 +22,22 @@ import kotlinx.coroutines.flow.stateIn
 private const val STOP_TIMEOUT_MILLIS = 5_000L
 
 class VideoPlayerApplication : Application() {
-    val container by lazy { AppContainer(this) }
+    private val containerLazy = lazy { AppContainer(this) }
+    val container: AppContainer
+        get() = containerLazy.value
 
     @OptIn(ExperimentalMaterial3Api::class)
     override fun onCreate() {
         super.onCreate()
         ComposeMaterial3Flags.isSnackbarStylingFixEnabled = true
+        ComposeMaterial3Flags.isPrecisionPointerComponentSizingEnabled = true
+    }
+
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        if (level >= TRIM_MEMORY_UI_HIDDEN && containerLazy.isInitialized()) {
+            container.thumbnails.trimMemory()
+        }
     }
 }
 

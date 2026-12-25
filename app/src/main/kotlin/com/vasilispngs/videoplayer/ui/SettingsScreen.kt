@@ -37,6 +37,7 @@ fun SettingsScreen(
     listState: LazyListState,
     barState: TopAppBarState,
     focus: FocusRequester,
+    onBack: () -> Unit = {},
     snackbarHost: @Composable () -> Unit = {}
 ) {
     val context = LocalContext.current
@@ -51,6 +52,7 @@ fun SettingsScreen(
         listState = listState,
         barState = barState,
         focus = focus,
+        onBack = onBack,
         onSubtitles = captioning?.let { intent -> { context.open(intent) } },
         onThemeMode = viewModel::setThemeMode,
         snackbarHost = snackbarHost
@@ -63,6 +65,7 @@ internal fun SettingsContent(
     listState: LazyListState,
     barState: TopAppBarState,
     focus: FocusRequester,
+    onBack: () -> Unit = {},
     onSubtitles: (() -> Unit)?,
     onThemeMode: (ThemeMode) -> Unit,
     snackbarHost: @Composable () -> Unit = {}
@@ -71,8 +74,9 @@ internal fun SettingsContent(
     val motion = MaterialTheme.motionScheme
     val fade = motion.defaultEffectsSpec<Float>()
     val placement = motion.defaultSpatialSpec<IntOffset>()
+    rememberInitialFocus(true, focus)
 
-    ListScreen(title = stringResource(R.string.settings), focus = focus, onBack = null, listState = listState, barState = barState, snackbarHost = snackbarHost) { contentPadding, _, nestedScroll, reveal ->
+    ListScreen(title = stringResource(R.string.settings), focus = focus, onBack = onBack, listState = listState, barState = barState, snackbarHost = snackbarHost) { contentPadding, _, nestedScroll, reveal ->
         LazyColumn(
             state = listState,
             modifier = Modifier

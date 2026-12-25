@@ -21,7 +21,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SegmentedListItem
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -51,8 +50,7 @@ fun FolderScreen(
     focus: FocusRequester = remember { FocusRequester() },
     snackbarFocus: FocusRequester? = null,
     snackbarAction: Boolean = false,
-    snackbarHost: @Composable () -> Unit = {},
-    onFocusContent: (Boolean) -> Unit = {}
+    snackbarHost: @Composable () -> Unit = {}
 ) {
     val listing by viewModel.listing.collectAsStateWithLifecycle()
     val progress by viewModel.progress.collectAsStateWithLifecycle()
@@ -67,8 +65,7 @@ fun FolderScreen(
         focus = focus,
         snackbarFocus = snackbarFocus,
         snackbarAction = snackbarAction,
-        snackbarHost = snackbarHost,
-        onFocusContent = onFocusContent
+        snackbarHost = snackbarHost
     )
 }
 
@@ -85,12 +82,10 @@ internal fun FolderContent(
     focus: FocusRequester = remember { FocusRequester() },
     snackbarFocus: FocusRequester? = null,
     snackbarAction: Boolean = false,
-    snackbarHost: @Composable () -> Unit = {},
-    onFocusContent: (Boolean) -> Unit = {}
+    snackbarHost: @Composable () -> Unit = {}
 ) {
     val entries = (listing as? Listing.Loaded)?.entries
     val hasContent = entries?.any { it.kind != Kind.File } == true || listing is Listing.Failed
-    SideEffect { onFocusContent(hasContent) }
     rememberInitialFocus(hasContent, focus)
     val listState = rememberLazyListState()
     val thumbnailSize = rememberThumbnailSize()

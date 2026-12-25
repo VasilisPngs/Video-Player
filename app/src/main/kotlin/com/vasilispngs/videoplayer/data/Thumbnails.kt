@@ -9,6 +9,7 @@ import android.net.Uri
 import android.util.LruCache
 import android.util.Size
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.ImageBitmapConfig
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.core.net.toFile
 import kotlinx.coroutines.Dispatchers
@@ -22,7 +23,8 @@ import kotlin.time.Duration.Companion.milliseconds
 
 private const val MEMORY_BYTES = 8 shl 20
 private const val DISK_BYTES = 64L shl 20
-private const val BYTES_PER_PIXEL = 4
+private const val RGB565_BYTES_PER_PIXEL = 2
+private const val ARGB8888_BYTES_PER_PIXEL = 4
 private const val QUALITY = 90
 private const val PARTIAL_SUFFIX = ".partial"
 
@@ -36,12 +38,19 @@ class Thumbnails internal constructor(
     constructor(context: Context) : this(File(context.cacheDir, "frames"))
 
     private val memory = object : LruCache<String, ImageBitmap>(MEMORY_BYTES) {
-        override fun sizeOf(key: String, value: ImageBitmap) = value.width * value.height * BYTES_PER_PIXEL
+        override fun sizeOf(key: String, value: ImageBitmap): Int {
+            val bytesPerPixel = if (value.config == ImageBitmapConfig.Rgb565) RGB565_BYTES_PER_PIXEL else ARGB8888_BYTES_PER_PIXEL
+            return (value.width * value.height * bytesPerPixel).coerceAtLeast(1)
+        }
     }
     private val failed = ConcurrentHashMap.newKeySet<String>()
     private val frames = Dispatchers.IO.limitedParallelism(1)
 
     fun cached(video: Uri, size: Size): ImageBitmap? = memory[memoryKey(video, size)]
+
+    fun trimMemory() {
+        memory.evictAll()
+    }
 
     suspend fun load(video: Uri, size: Size): ImageBitmap? = withContext(Dispatchers.IO) {
         val file = video.toFile().takeIf(File::isFile) ?: return@withContext null
@@ -126,17 +135,19 @@ private fun extractFrame(video: File, size: Size): Bitmap? = try {
         val turned = retriever.number(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION) % 180 != 0
         val width = retriever.number(if (turned) MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT else MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)
         val height = retriever.number(if (turned) MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH else MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)
+        if (width <= 0 || height <= 0) return null
         val scale = maxOf(size.width.toFloat() / width, size.height.toFloat() / height)
         val middle = (retriever.number(MediaMetadataRetriever.METADATA_KEY_DURATION).milliseconds / 2).inWholeMicroseconds
-        when {
-            width <= 0 || height <= 0 -> null
-            scale >= 1f -> retriever.getFrameAtTime(middle, MediaMetadataRetriever.OPTION_CLOSEST_SYNC, BitmapParams())
-            else -> retriever.getScaledFrameAtTime(
+        val params = BitmapParams().apply { preferredConfig = Bitmap.Config.RGB_565 }
+        if (scale >= 1f) {
+            retriever.getFrameAtTime(middle, MediaMetadataRetriever.OPTION_CLOSEST_SYNC, params)
+        } else {
+            retriever.getScaledFrameAtTime(
                 middle,
                 MediaMetadataRetriever.OPTION_CLOSEST_SYNC,
                 (width * scale).roundToInt(),
                 (height * scale).roundToInt(),
-                BitmapParams()
+                params
             )
         }
     }

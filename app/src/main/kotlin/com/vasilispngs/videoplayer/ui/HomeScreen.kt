@@ -26,7 +26,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -66,10 +65,11 @@ fun HomeScreen(
     listState: LazyListState,
     barState: TopAppBarState,
     focus: FocusRequester,
-    focusOnOpen: Boolean,
     onOpen: (Screen) -> Unit,
-    snackbarHost: @Composable () -> Unit = {},
-    onFocusContent: (Boolean) -> Unit = {}
+    onSettings: () -> Unit = {},
+    snackbarFocus: FocusRequester? = null,
+    snackbarAction: Boolean = false,
+    snackbarHost: @Composable () -> Unit = {}
 ) {
     val volumes by viewModel.volumes.collectAsStateWithLifecycle()
     val inProgress by viewModel.inProgress.collectAsStateWithLifecycle()
@@ -88,11 +88,12 @@ fun HomeScreen(
         listState = listState,
         barState = barState,
         focus = focus,
-        focusOnOpen = focusOnOpen,
         onOpen = onOpen,
+        onSettings = onSettings,
         onForget = viewModel::forgetPlayback,
-        snackbarHost = snackbarHost,
-        onFocusContent = onFocusContent
+        snackbarFocus = snackbarFocus,
+        snackbarAction = snackbarAction,
+        snackbarHost = snackbarHost
     )
 }
 
@@ -106,11 +107,12 @@ internal fun HomeContent(
     listState: LazyListState,
     barState: TopAppBarState,
     focus: FocusRequester,
-    focusOnOpen: Boolean,
     onOpen: (Screen) -> Unit,
+    onSettings: () -> Unit = {},
     onForget: (String) -> Unit = {},
-    snackbarHost: @Composable () -> Unit = {},
-    onFocusContent: (Boolean) -> Unit = {}
+    snackbarFocus: FocusRequester? = null,
+    snackbarAction: Boolean = false,
+    snackbarHost: @Composable () -> Unit = {}
 ) {
     val loaded = volumes != null && inProgress != null
     val progress = inProgress.orEmpty()
@@ -119,8 +121,13 @@ internal fun HomeContent(
     val sources = warning + usb.size
     val empty = loaded && progress.isEmpty() && sources == 0
     val hasContent = loaded && (progress.isNotEmpty() || usb.isNotEmpty() || (!allFiles && onAllFiles != null))
-    SideEffect { onFocusContent(hasContent) }
-    rememberInitialFocus(hasContent && focusOnOpen, focus)
+    val settingsFocus = remember { FocusRequester() }
+    val settingsDown = when {
+        hasContent -> focus
+        snackbarAction && snackbarFocus != null -> snackbarFocus
+        else -> FocusRequester.Default
+    }
+    rememberInitialFocus(loaded, if (hasContent) focus else settingsFocus)
     val thumbnailSize = rememberThumbnailSize()
     val motion = MaterialTheme.motionScheme
     val fade = motion.defaultEffectsSpec<Float>()
@@ -129,7 +136,27 @@ internal fun HomeContent(
 
     ReportDrawnWhen { loaded }
 
-    ListScreen(title = stringResource(R.string.app_name), focus = focus, onBack = null, listState = listState, barState = barState, hasContent = hasContent, snackbarHost = snackbarHost) { contentPadding, emptyMinHeight, nestedScroll, reveal ->
+    ListScreen(
+        title = stringResource(R.string.app_name),
+        focus = focus,
+        onBack = null,
+        listState = listState,
+        barState = barState,
+        hasContent = hasContent,
+        snackbarFocus = snackbarFocus,
+        snackbarAction = snackbarAction,
+        actions = {
+            BarAction(
+                icon = R.drawable.ic_settings_filled,
+                label = stringResource(R.string.settings),
+                onClick = onSettings,
+                modifier = Modifier
+                    .focusRequester(settingsFocus)
+                    .focusProperties { down = settingsDown }
+            )
+        },
+        snackbarHost = snackbarHost
+    ) { contentPadding, emptyMinHeight, nestedScroll, reveal ->
         LazyColumn(
             state = listState,
             modifier = Modifier

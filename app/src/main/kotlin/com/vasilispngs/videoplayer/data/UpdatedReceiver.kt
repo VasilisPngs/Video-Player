@@ -3,8 +3,8 @@ package com.vasilispngs.videoplayer.data
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import com.vasilispngs.videoplayer.appContainer
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 
@@ -12,7 +12,7 @@ class UpdatedReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action != Intent.ACTION_MY_PACKAGE_REPLACED) return
         val pending = goAsync()
-        CoroutineScope(Dispatchers.IO).launch {
+        context.appContainer.scope.launch(Dispatchers.IO) {
             try {
                 if (context.consumeSelfUpdate()) context.notifyUpdated()
             } catch (exception: CancellationException) {
