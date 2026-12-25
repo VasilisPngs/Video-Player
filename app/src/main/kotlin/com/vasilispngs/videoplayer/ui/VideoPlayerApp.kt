@@ -23,10 +23,8 @@ import androidx.compose.foundation.layout.add
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
-import androidx.compose.foundation.layout.exclude
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBars
-import androidx.compose.foundation.layout.onConsumedWindowInsetsChanged
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -71,7 +69,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSerializable
@@ -380,11 +377,10 @@ internal fun ListScreen(
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior(state = barState)
     val reveal = rememberTopReveal(listState, barState)
     val contentInsets = ScaffoldDefaults.contentWindowInsets.add(overscan.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal))
-    var consumedInsets by remember { mutableStateOf(WindowInsets(0)) }
     var snackbarHeight by remember { mutableIntStateOf(0) }
-    BoxWithConstraints(modifier = Modifier.onConsumedWindowInsetsChanged { consumedInsets = it }) {
+    BoxWithConstraints {
         val layoutDirection = LocalLayoutDirection.current
-        val insets = contentInsets.exclude(consumedInsets).asPaddingValues()
+        val insets = contentInsets.asPaddingValues()
         val safeWidth = maxWidth - insets.calculateStartPadding(layoutDirection) - insets.calculateEndPadding(layoutDirection)
         val sideMargin = ((safeWidth - MaxListWidth) / 2).coerceAtLeast(margin)
         val barSidePadding = (sideMargin - CompactMargin).coerceAtLeast(0.dp)

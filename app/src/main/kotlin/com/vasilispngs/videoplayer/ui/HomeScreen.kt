@@ -147,7 +147,7 @@ internal fun HomeContent(
         snackbarAction = snackbarAction,
         actions = {
             BarAction(
-                icon = R.drawable.ic_settings_filled,
+                icon = R.drawable.ic_settings,
                 label = stringResource(R.string.settings),
                 onClick = onSettings,
                 modifier = Modifier
