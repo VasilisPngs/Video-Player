@@ -9,8 +9,6 @@ import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.DrawableRes
-import androidx.compose.foundation.gestures.BringIntoViewSpec
-import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -29,7 +27,6 @@ import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
@@ -64,7 +61,6 @@ import androidx.compose.material3.adaptive.currentWindowAdaptiveInfoV2
 import androidx.compose.material3.rememberTooltipState
 import androidx.compose.material3.rememberTopAppBarState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
@@ -97,7 +93,6 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.coerceAtLeast
 import androidx.compose.ui.unit.dp
@@ -109,13 +104,11 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
 import androidx.navigation3.runtime.NavBackStack
-import androidx.navigation3.runtime.NavEntryDecorator
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
 import androidx.window.core.layout.WindowSizeClass
-import com.vasilispngs.videoplayer.AppContainer
 import com.vasilispngs.videoplayer.R
 import com.vasilispngs.videoplayer.appContainer
 import com.vasilispngs.videoplayer.data.ErrorCode
@@ -159,10 +152,13 @@ sealed interface Screen : NavKey {
 @Composable
 fun VideoPlayerApp(viewModel: HomeViewModel, themeMode: ThemeMode, modifier: Modifier = Modifier) {
     val backStack = rememberSerializable(serializer = serializer()) { NavBackStack<Screen>(Screen.Home) }
+    val current = backStack.last()
     val context = LocalContext.current
+    val activity = LocalActivity.current
+    val resources = LocalResources.current
     val container = remember(context) { context.appContainer }
     val window = LocalWindow.current
-    val playing = backStack.last() is Screen.Player
+    val playing = current is Screen.Player
     LifecycleEventEffect(Lifecycle.Event.ON_START) { viewModel.checkSelfUpdate() }
     SideEffect(playing) { if (!playing) window?.resetDisplayMode() }
     val updateConfirmation by viewModel.updateConfirmation.collectAsStateWithLifecycle()
@@ -175,67 +171,8 @@ fun VideoPlayerApp(viewModel: HomeViewModel, themeMode: ThemeMode, modifier: Mod
     val navigationBarScrim = WindowInsets.navigationBars.getBottom(LocalDensity.current) > 0
     SideEffect(window, navigationBarScrim) { window?.isNavigationBarContrastEnforced = navigationBarScrim }
 
-    val goBack: () -> Unit = { backStack.removeLastOrNull() }
-
-    val libraryDecorators = listOf(
-        rememberSaveableStateHolderNavEntryDecorator<Screen>(),
-        rememberViewModelStoreNavEntryDecorator<Screen>()
-    )
-    val density = LocalDensity.current
-    val scrimColor = HorizontalSharedAxisNavigationTransitions.scrimColor
-    NavDisplay(
-        backStack = if (playing) listOf(Screen.Home, backStack.last()) else listOf(Screen.Home),
-        modifier = modifier,
-        onBack = goBack,
-        entryDecorators = listOf(rememberSaveableStateHolderNavEntryDecorator(), rememberViewModelStoreNavEntryDecorator()),
-        transitionSpec = { HorizontalSharedAxisNavigationTransitions.forwardTransform() },
-        popTransitionSpec = { HorizontalSharedAxisNavigationTransitions.backwardTransform() },
-        predictivePopTransformSpec = { backEvent ->
-            HorizontalSharedAxisNavigationTransitions.predictiveBackTransform(backEvent, density, scrimColor)
-        },
-        entryProvider = entryProvider {
-            entry<Screen.Home> {
-                Library(
-                    backStack = backStack,
-                    entryDecorators = libraryDecorators,
-                    viewModel = viewModel,
-                    themeMode = themeMode,
-                    container = container
-                )
-            }
-            entry<Screen.Player> { key ->
-                val player = viewModel {
-                    PlayerViewModel(key.uri.toUri(), container.library, container.playback, container.scope)
-                }
-                PlayerScreen(
-                    viewModel = player,
-                    onExit = goBack,
-                    onNext = { next ->
-                        if (backStack.lastOrNull() is Screen.Player) {
-                            backStack[backStack.lastIndex] = Screen.Player(next.toString())
-                        }
-                    }
-                )
-            }
-        }
-    )
-}
-
-@Composable
-private fun Library(
-    backStack: NavBackStack<Screen>,
-    entryDecorators: List<NavEntryDecorator<Screen>>,
-    viewModel: HomeViewModel,
-    themeMode: ThemeMode,
-    container: AppContainer
-) {
-    val entries = backStack.filterNot { it is Screen.Player }
-    val current = entries.last()
     val selfUpdate by viewModel.selfUpdate.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
-    val context = LocalContext.current
-    val activity = LocalActivity.current
-    val resources = LocalResources.current
     val notifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { viewModel.updateApp() }
     val onUpdateApp = {
         if (askForNotifications(context, activity)) {
@@ -244,12 +181,6 @@ private fun Library(
             viewModel.updateApp()
         }
     }
-    val homeListState = rememberLazyListState()
-    val settingsListState = rememberLazyListState()
-    val homeBarState = rememberTopAppBarState()
-    val settingsBarState = rememberTopAppBarState()
-    val homeFocus = remember { FocusRequester() }
-    val settingsFocus = remember { FocusRequester() }
     val snackbarFocus = remember { FocusRequester() }
 
     LaunchedEffect(selfUpdate) {
@@ -284,15 +215,17 @@ private fun Library(
             backStack.add(screen)
         }
     }
-    val goBack: () -> Unit = {
-        backStack.removeLastOrNull()
-    }
+    val goBack: () -> Unit = { backStack.removeLastOrNull() }
     val density = LocalDensity.current
     val scrimColor = HorizontalSharedAxisNavigationTransitions.scrimColor
     NavDisplay(
-        backStack = entries,
+        backStack = backStack,
+        modifier = modifier,
         onBack = goBack,
-        entryDecorators = entryDecorators,
+        entryDecorators = listOf(
+            rememberSaveableStateHolderNavEntryDecorator(),
+            rememberViewModelStoreNavEntryDecorator()
+        ),
         transitionSpec = { HorizontalSharedAxisNavigationTransitions.forwardTransform() },
         popTransitionSpec = { HorizontalSharedAxisNavigationTransitions.backwardTransform() },
         predictivePopTransformSpec = { backEvent ->
@@ -303,9 +236,6 @@ private fun Library(
                 HomeScreen(
                     viewModel = viewModel,
                     thumbnails = container.thumbnails,
-                    listState = homeListState,
-                    barState = homeBarState,
-                    focus = homeFocus,
                     onOpen = open,
                     onSettings = { open(Screen.Settings) },
                     snackbarFocus = snackbarFocus,
@@ -321,13 +251,10 @@ private fun Library(
                 SettingsScreen(
                     viewModel = viewModel,
                     themeMode = themeMode,
-                    listState = settingsListState,
-                    barState = settingsBarState,
-                    focus = settingsFocus,
                     onBack = goBack,
                     snackbarHost = {
                         if (current == Screen.Settings) {
-                            SnackbarHost(hostState = snackbarHostState, modifier = Modifier.focusRequester(snackbarFocus))
+                            SnackbarHost(hostState = snackbarHostState)
                         }
                     }
                 )
@@ -345,6 +272,20 @@ private fun Library(
                     snackbarHost = {
                         if (current == key) {
                             SnackbarHost(hostState = snackbarHostState, modifier = Modifier.focusRequester(snackbarFocus))
+                        }
+                    }
+                )
+            }
+            entry<Screen.Player> { key ->
+                val player = viewModel {
+                    PlayerViewModel(key.uri.toUri(), container.library, container.playback, container.scope)
+                }
+                PlayerScreen(
+                    viewModel = player,
+                    onExit = goBack,
+                    onNext = { next ->
+                        if (backStack.lastOrNull() is Screen.Player) {
+                            backStack[backStack.lastIndex] = Screen.Player(next.toString())
                         }
                     }
                 )
@@ -425,13 +366,7 @@ internal fun ListScreen(
                 bottom = padding.calculateBottomPadding() + margin + with(density) { snackbarHeight.toDp() }
             )
             val emptyMinHeight = (maxHeight - contentPadding.calculateTopPadding() - contentPadding.calculateBottomPadding()).coerceAtLeast(0.dp)
-            val platformScroll = LocalBringIntoViewSpec.current
-            val focusScroll = remember(platformScroll, density) { FocusScroll(platformScroll, density) }
-            SideEffect { focusScroll.padding = contentPadding }
-
-            CompositionLocalProvider(LocalBringIntoViewSpec provides focusScroll) {
-                content(contentPadding, emptyMinHeight, scrollBehavior.nestedScrollConnection, reveal)
-            }
+            content(contentPadding, emptyMinHeight, scrollBehavior.nestedScrollConnection, reveal)
         }
     }
 }
@@ -644,15 +579,5 @@ private fun CoroutineScope.reveal(listState: LazyListState, barState: TopAppBarS
         listState.animateScrollToItem(0)
         barState.heightOffset = 0f
         barState.contentOffset = 0f
-    }
-}
-
-private class FocusScroll(private val platform: BringIntoViewSpec, private val density: Density) : BringIntoViewSpec {
-    var padding = PaddingValues()
-
-    override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float {
-        val top = with(density) { padding.calculateTopPadding().toPx() }
-        val bottom = with(density) { padding.calculateBottomPadding().toPx() }
-        return platform.calculateScrollDistance(offset - top, size, containerSize - top - bottom)
     }
 }

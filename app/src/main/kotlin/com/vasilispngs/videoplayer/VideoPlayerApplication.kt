@@ -3,6 +3,8 @@ package com.vasilispngs.videoplayer
 import android.app.Application
 import android.content.Context
 import android.net.http.HttpEngine
+import androidx.compose.foundation.ComposeFoundationFlags
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.material3.ComposeMaterial3Flags
 import androidx.compose.material3.ExperimentalMaterial3Api
 import com.vasilispngs.videoplayer.data.AppDatabase
@@ -26,9 +28,10 @@ class VideoPlayerApplication : Application() {
     val container: AppContainer
         get() = containerLazy.value
 
-    @OptIn(ExperimentalMaterial3Api::class)
+    @OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
     override fun onCreate() {
         super.onCreate()
+        ComposeFoundationFlags.isLazyLayoutBringIntoViewContentPaddingEnabled = true
         ComposeMaterial3Flags.isSnackbarStylingFixEnabled = true
         ComposeMaterial3Flags.isPrecisionPointerComponentSizingEnabled = true
     }

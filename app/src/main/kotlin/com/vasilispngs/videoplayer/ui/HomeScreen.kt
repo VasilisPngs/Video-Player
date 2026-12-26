@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -24,6 +25,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SegmentedListItem
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarState
+import androidx.compose.material3.rememberTopAppBarState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -62,11 +64,11 @@ internal const val MILLIS_PER_MINUTE = 60_000.0
 fun HomeScreen(
     viewModel: HomeViewModel,
     thumbnails: Thumbnails,
-    listState: LazyListState,
-    barState: TopAppBarState,
-    focus: FocusRequester,
     onOpen: (Screen) -> Unit,
     onSettings: () -> Unit = {},
+    listState: LazyListState = rememberLazyListState(),
+    barState: TopAppBarState = rememberTopAppBarState(),
+    focus: FocusRequester = remember { FocusRequester() },
     snackbarFocus: FocusRequester? = null,
     snackbarAction: Boolean = false,
     snackbarHost: @Composable () -> Unit = {}
@@ -142,9 +144,6 @@ internal fun HomeContent(
         onBack = null,
         listState = listState,
         barState = barState,
-        hasContent = hasContent,
-        snackbarFocus = snackbarFocus,
-        snackbarAction = snackbarAction,
         actions = {
             BarAction(
                 icon = R.drawable.ic_settings,

@@ -8,11 +8,13 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SegmentedListItem
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarState
+import androidx.compose.material3.rememberTopAppBarState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -34,10 +36,10 @@ import com.vasilispngs.videoplayer.data.ThemeMode
 fun SettingsScreen(
     viewModel: HomeViewModel,
     themeMode: ThemeMode,
-    listState: LazyListState,
-    barState: TopAppBarState,
-    focus: FocusRequester,
     onBack: () -> Unit = {},
+    listState: LazyListState = rememberLazyListState(),
+    barState: TopAppBarState = rememberTopAppBarState(),
+    focus: FocusRequester = remember { FocusRequester() },
     snackbarHost: @Composable () -> Unit = {}
 ) {
     val context = LocalContext.current

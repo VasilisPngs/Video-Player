@@ -241,7 +241,7 @@ class SilentUpdateTest {
                     url,
                     FakeResponse(
                         code = HttpURLConnection.HTTP_OK,
-                        body = """{"assets":[{"name":"Video-Player.apk","browser_download_url":"http://example.invalid/Video-Player.apk","digest":"sha256:newer"}]}"""
+                        body = """{"assets":[{"name":"VideoPlayer.apk","browser_download_url":"http://example.invalid/VideoPlayer.apk","digest":"sha256:newer"}]}"""
                     )
                 )
             },
@@ -255,7 +255,7 @@ class SilentUpdateTest {
     }
 
     private suspend fun TestScope.commit(): SelfUpdate.Failed? {
-        File(context.cacheDir, "Video-Player.apk").writeText("apk")
+        File(context.cacheDir, "VideoPlayer.apk").writeText("apk")
         val updater = SelfUpdater(context, backgroundScope, { url -> url.openConnection() })
         val result = async { updater.commit() }
         while (!result.isCompleted) {
@@ -266,7 +266,7 @@ class SilentUpdateTest {
     }
 
     private fun releaseBody(digest: String) =
-        """{"assets":[{"name":"Video-Player.apk","browser_download_url":"https://example.invalid/Video-Player.apk","digest":"$digest"}]}"""
+        """{"assets":[{"name":"VideoPlayer.apk","browser_download_url":"https://example.invalid/VideoPlayer.apk","digest":"$digest"}]}"""
 
     private fun status(code: Int, message: String? = null) =
         Intent().putExtra(PackageInstaller.EXTRA_STATUS, code).putExtra(PackageInstaller.EXTRA_STATUS_MESSAGE, message)

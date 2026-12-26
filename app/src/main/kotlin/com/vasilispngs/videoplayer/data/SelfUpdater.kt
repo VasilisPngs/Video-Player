@@ -330,8 +330,8 @@ class SelfUpdater(
     private companion object {
         const val TIMEOUT_MILLIS = 30_000
         const val MILLIS_PER_SECOND = 1_000L
-        const val APK_NAME = "Video-Player.apk"
-        const val RELEASE_URL = "https://api.github.com/repos/VasilisPngs/Video-Player/releases/tags/Video-Player"
+        const val APK_NAME = "VideoPlayer.apk"
+        const val RELEASE_URL = "https://api.github.com/repos/VasilisPngs/VideoPlayer/releases/tags/VideoPlayer"
         const val ETAG = "ETag"
         const val IF_NONE_MATCH = "If-None-Match"
         const val CACHE_CONTROL = "Cache-Control"
