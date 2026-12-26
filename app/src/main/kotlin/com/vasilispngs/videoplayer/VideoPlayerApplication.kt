@@ -24,7 +24,8 @@ import kotlinx.coroutines.flow.stateIn
 private const val STOP_TIMEOUT_MILLIS = 5_000L
 
 class VideoPlayerApplication : Application() {
-    private val containerLazy = lazy { AppContainer(this) }
+    val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val containerLazy = lazy { AppContainer(this, scope) }
     val container: AppContainer
         get() = containerLazy.value
 
@@ -44,8 +45,10 @@ class VideoPlayerApplication : Application() {
     }
 }
 
-class AppContainer(context: Context) {
-    val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+class AppContainer(
+    context: Context,
+    val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+) {
     private val database = AppDatabase.create(context)
     private val http by lazy { HttpEngine.Builder(context).build() }
 

@@ -78,7 +78,7 @@ android {
         resources {
             excludes += setOf(
                 "DebugProbesKt.bin",
-                "kotlin/**/*.kotlin_builtins"
+                "**/*.kotlin_builtins"
             )
         }
     }

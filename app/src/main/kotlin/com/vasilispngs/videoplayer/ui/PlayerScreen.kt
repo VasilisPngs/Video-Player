@@ -94,6 +94,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.common.C
 import androidx.media3.common.Player
 import androidx.media3.common.Tracks
+import androidx.media3.common.text.Cue
 import androidx.media3.common.text.SubtitleStyle
 import androidx.media3.common.util.ExperimentalApi
 import androidx.media3.common.util.UnstableApi
@@ -473,42 +474,21 @@ private fun PlayerContent(
             artwork = null,
             showControls = controls,
             topControls = {
-                PlayerDefaults.TopControls(
+                PlayerTopControls(
                     player = player,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .windowInsetsPadding(insets.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
-                ) {
-                    OverlayAction(
-                        icon = R.drawable.ic_arrow_back,
-                        label = R.string.back,
-                        onClick = onExit,
-                        modifier = Modifier.align(Alignment.CenterStart)
-                    )
-                    Row(
-                        modifier = Modifier.align(Alignment.CenterEnd),
-                        horizontalArrangement = Arrangement.spacedBy(SmallSpacing)
-                    ) {
-                        OverlayAction(
-                            icon = R.drawable.ic_audiotrack,
-                            label = R.string.audio,
-                            onClick = {
-                                interactions++
-                                menu = Menu.Audio
-                            },
-                            enabled = tracks.audio.size > 1
-                        )
-                        OverlayAction(
-                            icon = R.drawable.ic_subtitles,
-                            label = R.string.subtitles,
-                            onClick = {
-                                interactions++
-                                menu = Menu.Subtitles
-                            },
-                            enabled = tracks.text.isNotEmpty()
-                        )
+                    insets = insets,
+                    audioEnabled = tracks.audio.size > 1,
+                    subtitlesEnabled = tracks.text.isNotEmpty(),
+                    onExit = onExit,
+                    onAudio = {
+                        interactions++
+                        menu = Menu.Audio
+                    },
+                    onSubtitles = {
+                        interactions++
+                        menu = Menu.Subtitles
                     }
-                }
+                )
             },
             centerControls = {
                 LaunchedEffect(focusControls) {
@@ -517,60 +497,11 @@ private fun PlayerContent(
                         focusControls = false
                     }
                 }
-                PlayerDefaults.CenterControls(
+                PlayerCenterControls(
                     player = player,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .windowInsetsPadding(insets.only(WindowInsetsSides.Horizontal)),
-                    backSecondary = {},
-                    forwardSecondary = {},
-                    back = {
-                        SeekBackButton(
-                            player = player,
-                            painter = { painterResource(R.drawable.ic_replay_10) },
-                            colors = IconButtonDefaults.filledTonalIconButtonColors(),
-                            onClick = {
-                                interactions++
-                                this.onClick()
-                            }
-                        )
-                    },
-                    central = {
-                        PlayPauseButton(
-                            player = player,
-                            modifier = Modifier
-                                .size(IconButtonDefaults.mediumContainerSize())
-                                .focusRequester(playFocus),
-                            displayMode = SHOW_REPLAY_ON_ENDED or SHOW_RETRY_ON_ERROR,
-                            painter = {
-                                painterResource(
-                                    when {
-                                        showReplay || showRetry -> R.drawable.ic_restart_alt
-                                        showPlay -> R.drawable.ic_play
-                                        else -> R.drawable.ic_pause
-                                    }
-                                )
-                            },
-                            iconSize = IconButtonDefaults.mediumIconSize,
-                            shape = IconButtonDefaults.mediumRoundShape,
-                            colors = IconButtonDefaults.filledIconButtonColors(),
-                            onClick = {
-                                interactions++
-                                this.onClick()
-                            }
-                        )
-                    },
-                    forward = {
-                        SeekForwardButton(
-                            player = player,
-                            painter = { painterResource(R.drawable.ic_forward_10) },
-                            colors = IconButtonDefaults.filledTonalIconButtonColors(),
-                            onClick = {
-                                interactions++
-                                this.onClick()
-                            }
-                        )
-                    }
+                    insets = insets,
+                    playFocus = playFocus,
+                    onInteraction = { interactions++ }
                 )
             },
             bottomControls = {
@@ -855,6 +786,115 @@ internal fun PlaybackError(code: ErrorCode, insets: WindowInsets, onRetry: () ->
 }
 
 @Composable
+internal fun PlayerTopControls(
+    player: Player?,
+    insets: WindowInsets,
+    audioEnabled: Boolean,
+    subtitlesEnabled: Boolean,
+    onExit: () -> Unit,
+    onAudio: () -> Unit,
+    onSubtitles: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    PlayerDefaults.TopControls(
+        player = player,
+        modifier = modifier
+            .fillMaxWidth()
+            .windowInsetsPadding(insets.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
+    ) {
+        OverlayAction(
+            icon = R.drawable.ic_arrow_back,
+            label = R.string.back,
+            onClick = onExit,
+            modifier = Modifier.align(Alignment.CenterStart)
+        )
+        Row(
+            modifier = Modifier.align(Alignment.CenterEnd),
+            horizontalArrangement = Arrangement.spacedBy(SmallSpacing)
+        ) {
+            OverlayAction(
+                icon = R.drawable.ic_audiotrack,
+                label = R.string.audio,
+                onClick = onAudio,
+                enabled = audioEnabled
+            )
+            OverlayAction(
+                icon = R.drawable.ic_subtitles,
+                label = R.string.subtitles,
+                onClick = onSubtitles,
+                enabled = subtitlesEnabled
+            )
+        }
+    }
+}
+
+@kotlin.OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+internal fun PlayerCenterControls(
+    player: Player?,
+    insets: WindowInsets,
+    playFocus: FocusRequester,
+    onInteraction: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    PlayerDefaults.CenterControls(
+        player = player,
+        modifier = modifier
+            .fillMaxWidth()
+            .windowInsetsPadding(insets.only(WindowInsetsSides.Horizontal)),
+        backSecondary = {},
+        forwardSecondary = {},
+        back = {
+            SeekBackButton(
+                player = player,
+                painter = { painterResource(R.drawable.ic_replay_10) },
+                colors = IconButtonDefaults.filledTonalIconButtonColors(),
+                onClick = {
+                    onInteraction()
+                    this.onClick()
+                }
+            )
+        },
+        central = {
+            PlayPauseButton(
+                player = player,
+                modifier = Modifier
+                    .size(IconButtonDefaults.mediumContainerSize())
+                    .focusRequester(playFocus),
+                displayMode = SHOW_REPLAY_ON_ENDED or SHOW_RETRY_ON_ERROR,
+                painter = {
+                    painterResource(
+                        when {
+                            showReplay || showRetry -> R.drawable.ic_restart_alt
+                            showPlay -> R.drawable.ic_play
+                            else -> R.drawable.ic_pause
+                        }
+                    )
+                },
+                iconSize = IconButtonDefaults.mediumIconSize,
+                shape = IconButtonDefaults.mediumRoundShape,
+                colors = IconButtonDefaults.filledIconButtonColors(),
+                onClick = {
+                    onInteraction()
+                    this.onClick()
+                }
+            )
+        },
+        forward = {
+            SeekForwardButton(
+                player = player,
+                painter = { painterResource(R.drawable.ic_forward_10) },
+                colors = IconButtonDefaults.filledTonalIconButtonColors(),
+                onClick = {
+                    onInteraction()
+                    this.onClick()
+                }
+            )
+        }
+    )
+}
+
+@Composable
 internal fun PlayerBottomControls(
     player: Player?,
     title: String,
@@ -903,6 +943,7 @@ private fun Subtitles(
     var style by remember(captioning) { mutableStateOf(captioning?.userStyle) }
     var scale by remember(captioning) { mutableFloatStateOf(captioning?.fontScale ?: 1f) }
     var appliedBottomPadding by remember(view) { mutableFloatStateOf(SubtitleView.DEFAULT_BOTTOM_PADDING_FRACTION) }
+    var appliedCues by remember(view) { mutableStateOf<List<Cue>?>(null) }
     DisposableEffect(captioning) {
         if (captioning == null) return@DisposableEffect onDispose {}
         val listener = object : CaptioningManager.CaptioningChangeListener() {
@@ -939,7 +980,10 @@ private fun Subtitles(
                     it.setBottomPaddingFraction(fraction)
                     appliedBottomPadding = fraction
                 }
-                it.setCues(cues)
+                if (appliedCues !== cues) {
+                    it.setCues(cues)
+                    appliedCues = cues
+                }
             }
         )
     }

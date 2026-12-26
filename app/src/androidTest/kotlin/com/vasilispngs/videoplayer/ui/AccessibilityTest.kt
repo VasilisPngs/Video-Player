@@ -181,19 +181,38 @@ class AccessibilityTest {
     fun playerControls() {
         compose.setContent {
             val player = remember { PreviewPlayer() }
+            val playFocus = remember { FocusRequester() }
             VideoPlayerTheme(darkTheme = true) {
                 Surface(
                     modifier = Modifier.fillMaxSize(),
                     color = MaterialTheme.colorScheme.scrim,
                     contentColor = MaterialTheme.colorScheme.onSurface
                 ) {
-                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        PlayerTopControls(
+                            player = player,
+                            insets = WindowInsets.safeDrawing,
+                            audioEnabled = true,
+                            subtitlesEnabled = true,
+                            onExit = {},
+                            onAudio = {},
+                            onSubtitles = {},
+                            modifier = Modifier.align(Alignment.TopCenter)
+                        )
+                        PlayerCenterControls(
+                            player = player,
+                            insets = WindowInsets.safeDrawing,
+                            playFocus = playFocus,
+                            onInteraction = {},
+                            modifier = Modifier.align(Alignment.Center)
+                        )
                         PlayerBottomControls(
                             player = player,
                             title = "Movie.mkv",
                             insets = WindowInsets.safeDrawing,
                             onScrubStart = {},
-                            onScrubEnd = {}
+                            onScrubEnd = {},
+                            modifier = Modifier.align(Alignment.BottomCenter)
                         )
                     }
                 }
@@ -301,13 +320,19 @@ class AccessibilityTest {
             .setAvailableCommands(
                 Player.Commands.Builder()
                     .addAll(
+                        Player.COMMAND_PLAY_PAUSE,
+                        Player.COMMAND_SEEK_BACK,
+                        Player.COMMAND_SEEK_FORWARD,
                         Player.COMMAND_GET_TIMELINE,
                         Player.COMMAND_GET_CURRENT_MEDIA_ITEM,
                         Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM
                     )
                     .build()
             )
+            .setPlayWhenReady(true, Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST)
             .setPlaybackState(Player.STATE_READY)
+            .setSeekBackIncrementMs(SEEK_INCREMENT_MS)
+            .setSeekForwardIncrementMs(SEEK_INCREMENT_MS)
             .setPlaylist(
                 listOf(
                     MediaItemData.Builder("preview")
@@ -324,5 +349,6 @@ class AccessibilityTest {
         const val SIZE = 4_000_000_000L
         const val POSITION = 1_800_000L
         const val DURATION = 7_200_000L
+        const val SEEK_INCREMENT_MS = 10_000L
     }
 }
