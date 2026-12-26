@@ -28,16 +28,21 @@ import androidx.compose.material3.TopAppBarState
 import androidx.compose.material3.rememberTopAppBarState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusRestorer
+import androidx.compose.ui.focus.onFocusEvent
 import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
@@ -59,6 +64,7 @@ import com.vasilispngs.videoplayer.data.fileName
 import kotlin.math.ceil
 
 internal const val MILLIS_PER_MINUTE = 60_000.0
+private const val ALL_FILES = "all-files"
 
 @Composable
 fun HomeScreen(
@@ -69,6 +75,8 @@ fun HomeScreen(
     listState: LazyListState = rememberLazyListState(),
     barState: TopAppBarState = rememberTopAppBarState(),
     focus: FocusRequester = remember { FocusRequester() },
+    returnedUri: String? = null,
+    onReturnedUriConsumed: () -> Unit = {},
     snackbarFocus: FocusRequester? = null,
     snackbarAction: Boolean = false,
     snackbarHost: @Composable () -> Unit = {}
@@ -93,6 +101,8 @@ fun HomeScreen(
         onOpen = onOpen,
         onSettings = onSettings,
         onForget = viewModel::forgetPlayback,
+        returnedUri = returnedUri,
+        onReturnedUriConsumed = onReturnedUriConsumed,
         snackbarFocus = snackbarFocus,
         snackbarAction = snackbarAction,
         snackbarHost = snackbarHost
@@ -112,6 +122,8 @@ internal fun HomeContent(
     onOpen: (Screen) -> Unit,
     onSettings: () -> Unit = {},
     onForget: (String) -> Unit = {},
+    returnedUri: String? = null,
+    onReturnedUriConsumed: () -> Unit = {},
     snackbarFocus: FocusRequester? = null,
     snackbarAction: Boolean = false,
     snackbarHost: @Composable () -> Unit = {}
@@ -124,17 +136,70 @@ internal fun HomeContent(
     val empty = loaded && progress.isEmpty() && sources == 0
     val hasContent = loaded && (progress.isNotEmpty() || usb.isNotEmpty() || (!allFiles && onAllFiles != null))
     val settingsFocus = remember { FocusRequester() }
+    val targetFocus = remember { FocusRequester() }
+    var focusedKey by rememberSaveable { mutableStateOf<String?>(null) }
+    val inputModeManager = LocalInputModeManager.current
+    val currentReturnedConsumed by rememberUpdatedState(onReturnedUriConsumed)
     val settingsDown = when {
         hasContent -> focus
         snackbarAction && snackbarFocus != null -> snackbarFocus
         else -> FocusRequester.Default
     }
-    rememberInitialFocus(loaded, if (hasContent) focus else settingsFocus)
+    val focusableIndices = buildMap {
+        var index = 0
+        if (progress.isNotEmpty()) {
+            index++
+            progress.forEach { item -> this[item.uri] = index++ }
+        }
+        if (sources > 0) {
+            index++
+            if (!allFiles) {
+                if (onAllFiles != null) this[ALL_FILES] = index
+                index++
+            }
+            usb.forEach { volume -> this[volume.uri.toString()] = index++ }
+        }
+    }
     val thumbnailSize = rememberThumbnailSize()
     val motion = MaterialTheme.motionScheme
     val fade = motion.defaultEffectsSpec<Float>()
     val placement = motion.defaultSpatialSpec<IntOffset>()
     val rowRequesters = remember { HashMap<String, FocusRequester>() }
+
+    LaunchedEffect(loaded, returnedUri) {
+        if (!loaded) return@LaunchedEffect
+        var targetKey = focusedKey
+        if (returnedUri != null) {
+            if (returnedUri in focusableIndices) {
+                if (focusedKey != returnedUri) {
+                    focusedKey = returnedUri
+                    targetKey = returnedUri
+                    withFrameNanos { }
+                }
+            }
+            currentReturnedConsumed()
+        }
+        if (inputModeManager.inputMode != InputMode.Keyboard) return@LaunchedEffect
+        if (!hasContent) {
+            settingsFocus.requestFocus()
+            return@LaunchedEffect
+        }
+        val targetIndex = targetKey?.let(focusableIndices::get) ?: -1
+        if (targetIndex >= 0) {
+            if (listState.layoutInfo.visibleItemsInfo.none { it.index == targetIndex }) {
+                listState.scrollToItem(targetIndex)
+                withFrameNanos { }
+            }
+            if (!runCatching { targetFocus.requestFocus() }.getOrDefault(false)) {
+                withFrameNanos { }
+                if (!runCatching { targetFocus.requestFocus() }.getOrDefault(false)) {
+                    focus.requestFocus()
+                }
+            }
+        } else {
+            focus.requestFocus()
+        }
+    }
 
     ReportDrawnWhen { loaded }
 
@@ -200,9 +265,15 @@ internal fun HomeContent(
                         focusNeighborRow = { neighborKey?.let(rowRequesters::get)?.requestFocus() == true },
                         thumbnails = thumbnails,
                         thumbnailSize = thumbnailSize,
-                        onClick = { onOpen(Screen.Player(item.uri)) },
+                        onClick = {
+                            focusedKey = item.uri
+                            onOpen(Screen.Player(item.uri))
+                        },
                         onRemove = { onForget(item.uri) },
-                        modifier = (if (index == 0) reveal.modifier else Modifier).animateItem(fade, placement, fade)
+                        modifier = (if (index == 0) reveal.modifier else Modifier)
+                            .animateItem(fade, placement, fade)
+                            .then(if (item.uri == focusedKey) Modifier.focusRequester(targetFocus) else Modifier)
+                            .onFocusEvent { if (it.hasFocus) focusedKey = item.uri }
                     )
                 }
             }
@@ -211,21 +282,43 @@ internal fun HomeContent(
                     SectionHeader(text = stringResource(R.string.sources), modifier = Modifier.animateItem(fade, placement, fade))
                 }
                 if (!allFiles) {
-                    item(key = "all-files", contentType = ROW) {
+                    item(key = ALL_FILES, contentType = ROW) {
                         AllFilesItem(
                             count = sources,
-                            onClick = onAllFiles,
-                            modifier = (if (progress.isEmpty() && onAllFiles != null) reveal.modifier else Modifier).animateItem(fade, placement, fade)
+                            onClick = onAllFiles?.let { action ->
+                                {
+                                    focusedKey = ALL_FILES
+                                    action()
+                                }
+                            },
+                            modifier = (if (progress.isEmpty() && onAllFiles != null) reveal.modifier else Modifier)
+                                .animateItem(fade, placement, fade)
+                                .then(
+                                    if (onAllFiles != null) {
+                                        Modifier
+                                            .then(if (focusedKey == ALL_FILES) Modifier.focusRequester(targetFocus) else Modifier)
+                                            .onFocusEvent { if (it.hasFocus) focusedKey = ALL_FILES }
+                                    } else {
+                                        Modifier
+                                    }
+                                )
                         )
                     }
                 }
                 itemsIndexed(usb, key = { _, volume -> volume.uri.toString() }, contentType = { _, _ -> ROW }) { index, volume ->
+                    val volumeKey = volume.uri.toString()
                     VolumeItem(
                         volume = volume,
                         index = warning + index,
                         count = sources,
-                        onClick = { onOpen(Screen.Folder(volume.uri.toString(), volume.name)) },
-                        modifier = (if (progress.isEmpty() && (allFiles || onAllFiles == null) && index == 0) reveal.modifier else Modifier).animateItem(fade, placement, fade)
+                        onClick = {
+                            focusedKey = volumeKey
+                            onOpen(Screen.Folder(volumeKey, volume.name))
+                        },
+                        modifier = (if (progress.isEmpty() && (allFiles || onAllFiles == null) && index == 0) reveal.modifier else Modifier)
+                            .animateItem(fade, placement, fade)
+                            .then(if (volumeKey == focusedKey) Modifier.focusRequester(targetFocus) else Modifier)
+                            .onFocusEvent { if (it.hasFocus) focusedKey = volumeKey }
                     )
                 }
             }

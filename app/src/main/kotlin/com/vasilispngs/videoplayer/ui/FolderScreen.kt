@@ -21,14 +21,23 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SegmentedListItem
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusRestorer
+import androidx.compose.ui.focus.onFocusEvent
+import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.IntOffset
@@ -48,6 +57,8 @@ fun FolderScreen(
     onOpen: (Screen) -> Unit,
     onBack: () -> Unit,
     focus: FocusRequester = remember { FocusRequester() },
+    returnedUri: String? = null,
+    onReturnedUriConsumed: () -> Unit = {},
     snackbarFocus: FocusRequester? = null,
     snackbarAction: Boolean = false,
     snackbarHost: @Composable () -> Unit = {}
@@ -63,6 +74,8 @@ fun FolderScreen(
         onRetry = viewModel::retry,
         progress = progress,
         focus = focus,
+        returnedUri = returnedUri,
+        onReturnedUriConsumed = onReturnedUriConsumed,
         snackbarFocus = snackbarFocus,
         snackbarAction = snackbarAction,
         snackbarHost = snackbarHost
@@ -80,18 +93,58 @@ internal fun FolderContent(
     onRetry: () -> Unit = {},
     progress: Map<Pair<String, Long>, Playback> = emptyMap(),
     focus: FocusRequester = remember { FocusRequester() },
+    returnedUri: String? = null,
+    onReturnedUriConsumed: () -> Unit = {},
     snackbarFocus: FocusRequester? = null,
     snackbarAction: Boolean = false,
     snackbarHost: @Composable () -> Unit = {}
 ) {
     val entries = (listing as? Listing.Loaded)?.entries
     val hasContent = entries?.any { it.kind != Kind.File } == true || listing is Listing.Failed
-    rememberInitialFocus(hasContent, focus)
     val listState = rememberLazyListState()
+    val targetFocus = remember { FocusRequester() }
+    var focusedKey by rememberSaveable { mutableStateOf<String?>(null) }
+    val inputModeManager = LocalInputModeManager.current
+    val currentReturnedConsumed by rememberUpdatedState(onReturnedUriConsumed)
     val thumbnailSize = rememberThumbnailSize()
     val motion = MaterialTheme.motionScheme
     val fade = motion.defaultEffectsSpec<Float>()
     val placement = motion.defaultSpatialSpec<IntOffset>()
+
+    LaunchedEffect(hasContent, returnedUri) {
+        val currentEntries = entries
+        var targetKey = focusedKey
+        if (returnedUri != null && currentEntries != null) {
+            if (currentEntries.any { it.kind != Kind.File && it.uri.toString() == returnedUri }) {
+                if (focusedKey != returnedUri) {
+                    focusedKey = returnedUri
+                    targetKey = returnedUri
+                    withFrameNanos { }
+                }
+            }
+            currentReturnedConsumed()
+        }
+        if (!hasContent || inputModeManager.inputMode != InputMode.Keyboard) return@LaunchedEffect
+        val targetIndex = if (targetKey != null && currentEntries != null) {
+            currentEntries.indexOfFirst { it.kind != Kind.File && it.uri.toString() == targetKey }
+        } else {
+            -1
+        }
+        if (targetIndex >= 0) {
+            if (listState.layoutInfo.visibleItemsInfo.none { it.index == targetIndex }) {
+                listState.scrollToItem(targetIndex)
+                withFrameNanos { }
+            }
+            if (!runCatching { targetFocus.requestFocus() }.getOrDefault(false)) {
+                withFrameNanos { }
+                if (!runCatching { targetFocus.requestFocus() }.getOrDefault(false)) {
+                    focus.requestFocus()
+                }
+            }
+        } else {
+            focus.requestFocus()
+        }
+    }
 
     ListScreen(
         title = title,
@@ -143,7 +196,8 @@ internal fun FolderContent(
                         key = { _, entry -> entry.uri.toString() },
                         contentType = { _, entry -> entry.kind }
                     ) { index, entry ->
-                        val saved = if (entry.kind == Kind.Video) progress[entry.uri.toString() to entry.size] else null
+                        val itemKey = entry.uri.toString()
+                        val saved = if (entry.kind == Kind.Video) progress[itemKey to entry.size] else null
                         EntryItem(
                             entry = entry,
                             saved = saved,
@@ -153,16 +207,31 @@ internal fun FolderContent(
                             thumbnailSize = thumbnailSize,
                             onClick = when (entry.kind) {
                                 Kind.Folder -> {
-                                    { onOpen(Screen.Folder(entry.uri.toString(), entry.name)) }
+                                    {
+                                        focusedKey = itemKey
+                                        onOpen(Screen.Folder(itemKey, entry.name))
+                                    }
                                 }
                                 Kind.Video -> {
-                                    { onOpen(Screen.Player(entry.uri.toString())) }
+                                    {
+                                        focusedKey = itemKey
+                                        onOpen(Screen.Player(itemKey))
+                                    }
                                 }
                                 Kind.File -> null
                             },
                             modifier = Modifier
                                 .animateItem(fade, placement, fade)
                                 .then(if (index == 0) reveal.modifier else Modifier)
+                                .then(
+                                    if (entry.kind != Kind.File) {
+                                        Modifier
+                                            .then(if (itemKey == focusedKey) Modifier.focusRequester(targetFocus) else Modifier)
+                                            .onFocusEvent { if (it.hasFocus) focusedKey = itemKey }
+                                    } else {
+                                        Modifier
+                                    }
+                                )
                         )
                     }
                 }

@@ -92,6 +92,7 @@ import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.common.C
+import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.Tracks
 import androidx.media3.common.text.Cue
@@ -99,6 +100,8 @@ import androidx.media3.common.text.SubtitleStyle
 import androidx.media3.common.util.ExperimentalApi
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.common.util.Util
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.SeekParameters
 import androidx.media3.session.MediaSession
 import androidx.media3.ui.DefaultTrackNameProvider
 import androidx.media3.ui.PlayerControlView
@@ -116,8 +119,6 @@ import androidx.media3.ui.compose.state.SHOW_RETRY_ON_ERROR
 import androidx.media3.ui.compose.state.rememberCuesState
 import androidx.media3.ui.compose.state.rememberErrorState
 import androidx.media3.ui.compose.state.rememberPlayPauseButtonState
-import androidx.media3.ui.compose.state.rememberSeekBackButtonState
-import androidx.media3.ui.compose.state.rememberSeekForwardButtonState
 import androidx.navigationevent.NavigationEventInfo
 import androidx.navigationevent.compose.NavigationBackHandler
 import androidx.navigationevent.compose.rememberNavigationEventState
@@ -131,6 +132,7 @@ import com.vasilispngs.videoplayer.player.matchFrameRate
 import com.vasilispngs.videoplayer.player.text
 import com.vasilispngs.videoplayer.ui.theme.VideoPlayerTheme
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.time.Duration.Companion.milliseconds
@@ -139,6 +141,7 @@ import kotlin.time.Duration.Companion.seconds
 private const val NEXT_COUNTDOWN_SECONDS = 10
 private const val CHECKPOINT_INTERVAL_MS = 15_000L
 private const val SEEK_STREAK_WINDOW_MS = 1_000L
+private const val STEP_SEEK_SETTLE_MS = 350L
 private const val BASE_SEEK_STEP_MS = 10_000L
 private const val MAX_SUBTITLE_BOTTOM_PADDING_FRACTION = 0.5f
 
@@ -148,6 +151,22 @@ private fun seekStepMs(streak: Int): Long = when {
     streak <= 12 -> 60_000L
     else -> 300_000L
 }
+
+internal fun stepSeekTarget(
+    currentPositionMs: Long,
+    pendingTargetMs: Long?,
+    deltaMs: Long,
+    durationMs: Long
+): Long {
+    val raw = (pendingTargetMs ?: currentPositionMs) + deltaMs
+    return if (durationMs != C.TIME_UNSET && durationMs > 0L) raw.coerceIn(0L, durationMs) else raw.coerceAtLeast(0L)
+}
+
+internal fun PlaybackException.isAudioOutputFailure(): Boolean =
+    errorCode == PlaybackException.ERROR_CODE_AUDIO_TRACK_INIT_FAILED ||
+        errorCode == PlaybackException.ERROR_CODE_AUDIO_TRACK_WRITE_FAILED ||
+        errorCode == PlaybackException.ERROR_CODE_AUDIO_TRACK_OFFLOAD_INIT_FAILED ||
+        errorCode == PlaybackException.ERROR_CODE_AUDIO_TRACK_OFFLOAD_WRITE_FAILED
 
 private enum class Menu { Audio, Subtitles }
 
@@ -161,6 +180,7 @@ fun PlayerScreen(viewModel: PlayerViewModel, onExit: () -> Unit, onNext: (Uri) -
     var frameRateNotice by remember { mutableStateOf<CompletableDeferred<Unit>?>(null) }
     var pausedOnResume by remember { mutableStateOf(false) }
     var attempt by remember(viewModel) { mutableIntStateOf(0) }
+    var forceSoftwareAudio by remember(viewModel) { mutableStateOf(false) }
     val failure by viewModel.failure.collectAsStateWithLifecycle()
     val onRetry: () -> Unit = { attempt++ }
 
@@ -173,9 +193,15 @@ fun PlayerScreen(viewModel: PlayerViewModel, onExit: () -> Unit, onNext: (Uri) -
         }
     }
 
-    LifecycleStartEffect(viewModel, attempt) {
-        if (attempt > 0) viewModel.prepareRetry()
-        val exo = buildPlayer(context, viewModel.delay)
+    LifecycleStartEffect(viewModel, attempt, forceSoftwareAudio) {
+        if (attempt > 0 || forceSoftwareAudio) viewModel.prepareRetry()
+        val exo = buildPlayer(context, viewModel.delay, forceSoftwareAudio)
+        val audioFallback = object : Player.Listener {
+            override fun onPlayerError(error: PlaybackException) {
+                if (!forceSoftwareAudio && error.isAudioOutputFailure()) forceSoftwareAudio = true
+            }
+        }
+        exo.addListener(audioFallback)
         val session = MediaSession.Builder(context, exo).setId(viewModel.uri.toString()).build()
         pausedOnResume = false
         player = exo
@@ -209,6 +235,7 @@ fun PlayerScreen(viewModel: PlayerViewModel, onExit: () -> Unit, onNext: (Uri) -
             start.cancel()
             checkpoint.cancel()
             frameRateNotice = null
+            exo.removeListener(audioFallback)
             viewModel.stop(exo)
             viewModel.delay.onChanged = null
             session.release()
@@ -264,9 +291,9 @@ private fun PlayerContent(
     onNext: (Uri) -> Unit
 ) {
     val subtitleDelay by viewModel.subtitleDelayMs.collectAsStateWithLifecycle()
+    val scope = rememberCoroutineScope()
+    val exoPlayer = player as? ExoPlayer
     val playPause = rememberPlayPauseButtonState(player)
-    val seekBack = rememberSeekBackButtonState(player)
-    val seekForward = rememberSeekForwardButtonState(player)
     val error = rememberErrorState(player).error
     val playbackError = failure ?: error?.let { ErrorCode.Named(it.errorCodeName) }
     val exit by rememberUpdatedState(onExit)
@@ -276,6 +303,9 @@ private fun PlayerContent(
     var controls by remember { mutableStateOf(false) }
     var focusControls by remember { mutableStateOf(false) }
     var scrubbing by remember { mutableStateOf(false) }
+    var stepSeeking by remember { mutableStateOf(false) }
+    var pendingSeekTarget by remember(player) { mutableStateOf<Long?>(null) }
+    var stepSeekSettle by remember(player) { mutableStateOf<Job?>(null) }
     var menu by remember { mutableStateOf<Menu?>(null) }
     var syncing by remember { mutableStateOf(false) }
     var next by remember { mutableStateOf<Uri?>(null) }
@@ -307,6 +337,37 @@ private fun PlayerContent(
         animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
         label = "subtitleBottomPadding"
     )
+    val finishStepSeek: () -> Unit = {
+        stepSeekSettle?.cancel()
+        stepSeekSettle = null
+        pendingSeekTarget = null
+        if (stepSeeking) {
+            stepSeeking = false
+            if (exoPlayer != null && !exoPlayer.isReleased) {
+                if (!scrubbing) exoPlayer.setScrubbingModeEnabled(false)
+                exoPlayer.setSeekParameters(SeekParameters.CLOSEST_SYNC)
+            }
+        }
+    }
+    val stepSeek: (Long) -> Unit = { delta ->
+        if (player.isCommandAvailable(Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM)) {
+            val target = stepSeekTarget(player.currentPosition, pendingSeekTarget, delta, player.duration)
+            pendingSeekTarget = target
+            if (exoPlayer != null && !exoPlayer.isReleased) {
+                exoPlayer.setSeekParameters(if (delta < 0L) SeekParameters.PREVIOUS_SYNC else SeekParameters.NEXT_SYNC)
+                if (!scrubbing) {
+                    stepSeeking = true
+                    exoPlayer.setScrubbingModeEnabled(true)
+                }
+            }
+            player.seekTo(target)
+            stepSeekSettle?.cancel()
+            stepSeekSettle = scope.launch {
+                delay(STEP_SEEK_SETTLE_MS)
+                finishStepSeek()
+            }
+        }
+    }
     val hide = {
         root.requestFocus()
         controls = false
@@ -320,6 +381,8 @@ private fun PlayerContent(
     val isSyncing by rememberUpdatedState(syncing)
     val hasNext by rememberUpdatedState(next != null)
     val controlsVisible by rememberUpdatedState(controls)
+    val currentStepSeek by rememberUpdatedState(stepSeek)
+    val currentFinishStepSeek by rememberUpdatedState(finishStepSeek)
 
     DisposableEffect(player) {
         val listener = object : Player.Listener {
@@ -344,7 +407,10 @@ private fun PlayerContent(
             }
         }
         player.addListener(listener)
-        onDispose { player.removeListener(listener) }
+        onDispose {
+            currentFinishStepSeek()
+            player.removeListener(listener)
+        }
     }
 
     LaunchedEffect(switching) { if (!switching) root.requestFocus() }
@@ -358,6 +424,7 @@ private fun PlayerContent(
 
     LaunchedEffect(playbackError != null, next != null) {
         if (playbackError != null || next != null) {
+            finishStepSeek()
             controls = false
             syncing = false
             scrubbing = false
@@ -365,8 +432,8 @@ private fun PlayerContent(
         }
     }
 
-    LaunchedEffect(controls, interactions, playing, menu, scrubbing) {
-        if (controls && playing && menu == null && !scrubbing) {
+    LaunchedEffect(controls, interactions, playing, menu, scrubbing, stepSeeking) {
+        if (controls && playing && menu == null && !scrubbing && !stepSeeking) {
             delay(PlayerControlView.DEFAULT_SHOW_TIMEOUT_MS.milliseconds)
             hide()
         }
@@ -398,13 +465,9 @@ private fun PlayerContent(
                         { offset ->
                             if (!hasError && !hasNext && !isSyncing && !isSwitching) {
                                 val forward = offset.x >= size.width / 2f
-                                if (forward && seekForward.isEnabled) {
-                                    seekForward.onClick()
-                                    if (controlsVisible) interactions++
-                                } else if (!forward && seekBack.isEnabled) {
-                                    seekBack.onClick()
-                                    if (controlsVisible) interactions++
-                                }
+                                val delta = if (forward) player.seekForwardIncrement else -player.seekBackIncrement
+                                currentStepSeek(delta)
+                                if (controlsVisible) interactions++
                             }
                         }
                     }
@@ -419,6 +482,7 @@ private fun PlayerContent(
                 if (!rootFocused || hasError) return@onKeyEvent false
                 when (event.key) {
                     Key.DirectionCenter, Key.Enter, Key.NumPadEnter -> {
+                        finishStepSeek()
                         Util.handlePlayPauseButtonAction(player)
                         controls = !player.playWhenReady
                     }
@@ -433,19 +497,7 @@ private fun PlayerContent(
                         lastSeekAt = now
                         val step = seekStepMs(seekStreak)
                         val forward = event.key == Key.DirectionRight || event.key == Key.MediaFastForward
-                        val delta = if (forward) step else -step
-                        if (step == BASE_SEEK_STEP_MS) {
-                            if (forward) {
-                                if (seekForward.isEnabled) seekForward.onClick()
-                            } else if (seekBack.isEnabled) {
-                                seekBack.onClick()
-                            }
-                        } else if (player.isCommandAvailable(Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM)) {
-                            val duration = player.duration
-                            val raw = player.currentPosition + delta
-                            val target = if (duration != C.TIME_UNSET && duration > 0L) raw.coerceIn(0L, duration) else raw.coerceAtLeast(0L)
-                            player.seekTo(target)
-                        }
+                        stepSeek(if (forward) step else -step)
                         controls = true
                     }
                     Key.DirectionUp, Key.DirectionDown -> {
@@ -501,7 +553,9 @@ private fun PlayerContent(
                     player = player,
                     insets = insets,
                     playFocus = playFocus,
-                    onInteraction = { interactions++ }
+                    onInteraction = { interactions++ },
+                    onPlayPause = finishStepSeek,
+                    onStepSeek = stepSeek
                 )
             },
             bottomControls = {
@@ -511,6 +565,13 @@ private fun PlayerContent(
                     insets = insets,
                     onScrubStart = {
                         scrubbing = true
+                        stepSeekSettle?.cancel()
+                        stepSeekSettle = null
+                        pendingSeekTarget = null
+                        stepSeeking = false
+                        if (exoPlayer != null && !exoPlayer.isReleased) {
+                            exoPlayer.setSeekParameters(SeekParameters.CLOSEST_SYNC)
+                        }
                         interactions++
                     },
                     onScrubEnd = {
@@ -835,7 +896,9 @@ internal fun PlayerCenterControls(
     insets: WindowInsets,
     playFocus: FocusRequester,
     onInteraction: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onPlayPause: () -> Unit = {},
+    onStepSeek: ((Long) -> Unit)? = null
 ) {
     PlayerDefaults.CenterControls(
         player = player,
@@ -851,7 +914,11 @@ internal fun PlayerCenterControls(
                 colors = IconButtonDefaults.filledTonalIconButtonColors(),
                 onClick = {
                     onInteraction()
-                    this.onClick()
+                    if (onStepSeek != null) {
+                        onStepSeek(-(player?.seekBackIncrement ?: BASE_SEEK_STEP_MS))
+                    } else {
+                        this.onClick()
+                    }
                 }
             )
         },
@@ -876,6 +943,7 @@ internal fun PlayerCenterControls(
                 colors = IconButtonDefaults.filledIconButtonColors(),
                 onClick = {
                     onInteraction()
+                    onPlayPause()
                     this.onClick()
                 }
             )
@@ -887,7 +955,11 @@ internal fun PlayerCenterControls(
                 colors = IconButtonDefaults.filledTonalIconButtonColors(),
                 onClick = {
                     onInteraction()
-                    this.onClick()
+                    if (onStepSeek != null) {
+                        onStepSeek(player?.seekForwardIncrement ?: BASE_SEEK_STEP_MS)
+                    } else {
+                        this.onClick()
+                    }
                 }
             )
         }

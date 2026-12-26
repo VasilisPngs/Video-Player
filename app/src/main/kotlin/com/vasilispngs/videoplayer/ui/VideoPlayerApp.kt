@@ -65,8 +65,10 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSerializable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -210,12 +212,17 @@ fun VideoPlayerApp(viewModel: HomeViewModel, themeMode: ThemeMode, modifier: Mod
     }
 
     val snackbarAction = snackbarHostState.currentSnackbarData?.visuals?.actionLabel != null
+    var returnedUri by rememberSaveable { mutableStateOf<String?>(null) }
     val open: (Screen) -> Unit = { screen ->
         if (backStack.last() != screen) {
             backStack.add(screen)
         }
     }
-    val goBack: () -> Unit = { backStack.removeLastOrNull() }
+    val goBack: () -> Unit = {
+        (backStack.lastOrNull() as? Screen.Player)?.let { returnedUri = it.uri }
+        backStack.removeLastOrNull()
+    }
+    val consumeReturnedUri: () -> Unit = { returnedUri = null }
     val density = LocalDensity.current
     val scrimColor = HorizontalSharedAxisNavigationTransitions.scrimColor
     NavDisplay(
@@ -238,6 +245,8 @@ fun VideoPlayerApp(viewModel: HomeViewModel, themeMode: ThemeMode, modifier: Mod
                     thumbnails = container.thumbnails,
                     onOpen = open,
                     onSettings = { open(Screen.Settings) },
+                    returnedUri = returnedUri,
+                    onReturnedUriConsumed = consumeReturnedUri,
                     snackbarFocus = snackbarFocus,
                     snackbarAction = snackbarAction,
                     snackbarHost = {
@@ -267,6 +276,8 @@ fun VideoPlayerApp(viewModel: HomeViewModel, themeMode: ThemeMode, modifier: Mod
                     thumbnails = container.thumbnails,
                     onOpen = open,
                     onBack = goBack,
+                    returnedUri = returnedUri,
+                    onReturnedUriConsumed = consumeReturnedUri,
                     snackbarFocus = snackbarFocus,
                     snackbarAction = snackbarAction,
                     snackbarHost = {
