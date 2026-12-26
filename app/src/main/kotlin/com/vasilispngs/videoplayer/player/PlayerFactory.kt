@@ -14,7 +14,6 @@ import androidx.media3.common.Player
 import androidx.media3.common.Timeline
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.decoder.DecoderInputBuffer
-import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.FormatHolder
@@ -45,10 +44,6 @@ import java.nio.charset.Charset
 import kotlin.jvm.optionals.getOrNull
 
 private const val SEEK_INCREMENT_MS = 10_000L
-private const val LOCAL_MIN_BUFFER_MS = 5_000
-private const val LOCAL_MAX_BUFFER_MS = 15_000
-private const val LOCAL_BUFFER_FOR_PLAYBACK_MS = 1_000
-private const val LOCAL_BUFFER_FOR_PLAYBACK_AFTER_REBUFFER_MS = 2_000
 private const val REWIND_WINDOW_US = 300_000_000L
 private const val MAX_REWIND_CACHE_BYTES = 16L * 1024 * 1024
 private const val FFMPEG_AUDIO_RENDERER = "androidx.media3.decoder.ffmpeg.FfmpegAudioRenderer"
@@ -83,11 +78,7 @@ internal val PLAYER_SCRUBBING_PARAMETERS: ScrubbingModeParameters = ScrubbingMod
     .setAllowSkippingMediaCodecFlush(false)
     .build()
 
-internal fun buildPlayer(
-    context: Context,
-    delay: SubtitleDelay,
-    forceSoftwareAudio: Boolean = false
-): ExoPlayer {
+internal fun buildPlayer(context: Context, delay: SubtitleDelay): ExoPlayer {
     val extractors = DefaultExtractorsFactory()
         .setConstantBitrateSeekingEnabled(true)
         .setTsExtractorFlags(DefaultTsPayloadReaderFactory.FLAG_ENABLE_HDMV_DTS_AUDIO_STREAMS)
@@ -99,18 +90,9 @@ internal fun buildPlayer(
             .setAllowInvalidateSelectionsOnRendererCapabilitiesChange(true)
             .build()
     )
-    val loadControl = DefaultLoadControl.Builder()
-        .setBufferDurationsMsForLocalPlayback(
-            LOCAL_MIN_BUFFER_MS,
-            LOCAL_MAX_BUFFER_MS,
-            LOCAL_BUFFER_FOR_PLAYBACK_MS,
-            LOCAL_BUFFER_FOR_PLAYBACK_AFTER_REBUFFER_MS
-        )
-        .build()
-    val renderers = PlayerRenderersFactory(context, delay, forceSoftwareAudio)
+    val renderers = PlayerRenderersFactory(context, delay)
     val player = ExoPlayer.Builder(context, renderers, mediaSources)
         .setTrackSelector(tracks)
-        .setLoadControl(loadControl)
         .setSeekParameters(SeekParameters.CLOSEST_SYNC)
         .setScrubbingModeParameters(PLAYER_SCRUBBING_PARAMETERS)
         .setSeekBackIncrementMs(SEEK_INCREMENT_MS)
@@ -147,21 +129,7 @@ internal object InprocPreferredMediaCodecSelector : MediaCodecSelector {
 internal fun prioritizeInprocAudioDecoders(decoders: List<MediaCodecInfo>): List<MediaCodecInfo> =
     decoders.sortedByDescending { it.name in INPROC_AUDIO_DECODERS }
 
-internal fun preferFfmpegAudio(
-    format: Format,
-    sinkSupportsFormat: Boolean,
-    forceSoftwareAudio: Boolean = false
-): Boolean = when {
-    !MimeTypes.isAudio(format.sampleMimeType) -> false
-    forceSoftwareAudio -> format.sampleMimeType != MimeTypes.AUDIO_RAW
-    else -> format.sampleMimeType in PREFERRED_FFMPEG_AUDIO_MIMES && !sinkSupportsFormat
-}
-
-internal class PlayerRenderersFactory(
-    context: Context,
-    private val delay: SubtitleDelay,
-    private val forceSoftwareAudio: Boolean = false
-) : DefaultRenderersFactory(context) {
+internal class PlayerRenderersFactory(context: Context, private val delay: SubtitleDelay) : DefaultRenderersFactory(context) {
     var textRenderer: DelayedTextRenderer? = null
         private set
 
@@ -216,18 +184,7 @@ internal class PlayerRenderersFactory(
             out
         )
         createFfmpegAudioRenderer(eventHandler, eventListener, audioSink)?.let { preferred ->
-            out.add(
-                start,
-                FilteredAudioRenderer(preferred) { format ->
-                    preferFfmpegAudio(
-                        format = format,
-                        sinkSupportsFormat = !forceSoftwareAudio &&
-                            format.sampleMimeType in PREFERRED_FFMPEG_AUDIO_MIMES &&
-                            audioSink.supportsFormat(format),
-                        forceSoftwareAudio = forceSoftwareAudio
-                    )
-                }
-            )
+            out.add(start, FilteredAudioRenderer(preferred) { it.sampleMimeType in PREFERRED_FFMPEG_AUDIO_MIMES })
         }
     }
 

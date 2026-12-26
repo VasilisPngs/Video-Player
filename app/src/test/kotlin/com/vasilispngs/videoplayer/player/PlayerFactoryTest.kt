@@ -8,7 +8,6 @@ import androidx.annotation.OptIn
 import androidx.media3.common.C
 import androidx.media3.common.Format
 import androidx.media3.common.MimeTypes
-import androidx.media3.common.PlaybackException
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.BaseRenderer
 import androidx.media3.exoplayer.RendererCapabilities
@@ -16,7 +15,6 @@ import androidx.media3.exoplayer.audio.AudioRendererEventListener
 import androidx.media3.exoplayer.audio.MediaCodecAudioRenderer
 import androidx.media3.exoplayer.mediacodec.MediaCodecInfo
 import androidx.media3.exoplayer.video.VideoRendererEventListener
-import com.vasilispngs.videoplayer.ui.isAudioOutputFailure
 import com.vasilispngs.videoplayer.ui.stepSeekTarget
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -52,18 +50,11 @@ class PlayerFactoryTest {
     }
 
     @Test
-    fun `filtered preferred FFmpeg renderer yields to hardware passthrough and handles unsupported TrueHD and DTS`() {
-        val passthroughSupported = setOf(MimeTypes.AUDIO_DTS_HD, MimeTypes.AUDIO_DTS)
-        val filtered = FilteredAudioRenderer(FakeAudioRenderer()) { format ->
-            preferFfmpegAudio(format, sinkSupportsFormat = format.sampleMimeType in passthroughSupported)
-        }
+    fun `filtered preferred FFmpeg renderer accepts only TrueHD and DTS tracks`() {
+        val filtered = FilteredAudioRenderer(FakeAudioRenderer()) { it.sampleMimeType in PREFERRED_FFMPEG_AUDIO_MIMES }
         val capabilities = filtered.capabilities
 
-        for (mime in passthroughSupported) {
-            val support = capabilities.supportsFormat(Format.Builder().setSampleMimeType(mime).build())
-            assertEquals(C.FORMAT_UNSUPPORTED_SUBTYPE, RendererCapabilities.getFormatSupport(support))
-        }
-        for (mime in listOf(MimeTypes.AUDIO_TRUEHD, MimeTypes.AUDIO_DTS_EXPRESS)) {
+        for (mime in listOf(MimeTypes.AUDIO_TRUEHD, MimeTypes.AUDIO_DTS, MimeTypes.AUDIO_DTS_HD, MimeTypes.AUDIO_DTS_EXPRESS)) {
             val support = capabilities.supportsFormat(Format.Builder().setSampleMimeType(mime).build())
             assertEquals(C.FORMAT_HANDLED, RendererCapabilities.getFormatSupport(support))
         }
@@ -73,21 +64,6 @@ class PlayerFactoryTest {
         }
         val videoSupport = capabilities.supportsFormat(Format.Builder().setSampleMimeType(MimeTypes.VIDEO_H265).build())
         assertEquals(C.FORMAT_UNSUPPORTED_TYPE, RendererCapabilities.getFormatSupport(videoSupport))
-
-        val forced = FilteredAudioRenderer(FakeAudioRenderer()) { format ->
-            preferFfmpegAudio(format, sinkSupportsFormat = true, forceSoftwareAudio = true)
-        }
-        val forcedDtsHd = forced.capabilities.supportsFormat(Format.Builder().setSampleMimeType(MimeTypes.AUDIO_DTS_HD).build())
-        val forcedRaw = forced.capabilities.supportsFormat(Format.Builder().setSampleMimeType(MimeTypes.AUDIO_RAW).build())
-        assertEquals(C.FORMAT_HANDLED, RendererCapabilities.getFormatSupport(forcedDtsHd))
-        assertEquals(C.FORMAT_UNSUPPORTED_SUBTYPE, RendererCapabilities.getFormatSupport(forcedRaw))
-    }
-
-    @Test
-    fun `detects audio output errors for software decode fallback`() {
-        assertTrue(PlaybackException("init", null, PlaybackException.ERROR_CODE_AUDIO_TRACK_INIT_FAILED).isAudioOutputFailure())
-        assertTrue(PlaybackException("write", null, PlaybackException.ERROR_CODE_AUDIO_TRACK_WRITE_FAILED).isAudioOutputFailure())
-        assertFalse(PlaybackException("io", null, PlaybackException.ERROR_CODE_IO_FILE_NOT_FOUND).isAudioOutputFailure())
     }
 
     @Test

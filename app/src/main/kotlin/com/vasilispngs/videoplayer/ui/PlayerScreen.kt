@@ -92,7 +92,6 @@ import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.common.C
-import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.Tracks
 import androidx.media3.common.text.Cue
@@ -162,12 +161,6 @@ internal fun stepSeekTarget(
     return if (durationMs != C.TIME_UNSET && durationMs > 0L) raw.coerceIn(0L, durationMs) else raw.coerceAtLeast(0L)
 }
 
-internal fun PlaybackException.isAudioOutputFailure(): Boolean =
-    errorCode == PlaybackException.ERROR_CODE_AUDIO_TRACK_INIT_FAILED ||
-        errorCode == PlaybackException.ERROR_CODE_AUDIO_TRACK_WRITE_FAILED ||
-        errorCode == PlaybackException.ERROR_CODE_AUDIO_TRACK_OFFLOAD_INIT_FAILED ||
-        errorCode == PlaybackException.ERROR_CODE_AUDIO_TRACK_OFFLOAD_WRITE_FAILED
-
 private enum class Menu { Audio, Subtitles }
 
 @Composable
@@ -180,7 +173,6 @@ fun PlayerScreen(viewModel: PlayerViewModel, onExit: () -> Unit, onNext: (Uri) -
     var frameRateNotice by remember { mutableStateOf<CompletableDeferred<Unit>?>(null) }
     var pausedOnResume by remember { mutableStateOf(false) }
     var attempt by remember(viewModel) { mutableIntStateOf(0) }
-    var forceSoftwareAudio by remember(viewModel) { mutableStateOf(false) }
     val failure by viewModel.failure.collectAsStateWithLifecycle()
     val onRetry: () -> Unit = { attempt++ }
 
@@ -193,15 +185,9 @@ fun PlayerScreen(viewModel: PlayerViewModel, onExit: () -> Unit, onNext: (Uri) -
         }
     }
 
-    LifecycleStartEffect(viewModel, attempt, forceSoftwareAudio) {
-        if (attempt > 0 || forceSoftwareAudio) viewModel.prepareRetry()
-        val exo = buildPlayer(context, viewModel.delay, forceSoftwareAudio)
-        val audioFallback = object : Player.Listener {
-            override fun onPlayerError(error: PlaybackException) {
-                if (!forceSoftwareAudio && error.isAudioOutputFailure()) forceSoftwareAudio = true
-            }
-        }
-        exo.addListener(audioFallback)
+    LifecycleStartEffect(viewModel, attempt) {
+        if (attempt > 0) viewModel.prepareRetry()
+        val exo = buildPlayer(context, viewModel.delay)
         val session = MediaSession.Builder(context, exo).setId(viewModel.uri.toString()).build()
         pausedOnResume = false
         player = exo
@@ -235,7 +221,6 @@ fun PlayerScreen(viewModel: PlayerViewModel, onExit: () -> Unit, onNext: (Uri) -
             start.cancel()
             checkpoint.cancel()
             frameRateNotice = null
-            exo.removeListener(audioFallback)
             viewModel.stop(exo)
             viewModel.delay.onChanged = null
             session.release()
